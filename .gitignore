@@ -1,0 +1,12 @@
+__pycache__/
+.pytest_cache/
+.venv/
+.env*
+private/
+data/
+*.log
+node_modules/
+public/fonts/*.otf
+public/app.js
+public/app.js.LEGAL.txt
+public/app.css

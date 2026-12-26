@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Golden Egg · Briefing design study</title>
+<style>
+:root{--font:system-ui,sans-serif;--ink:#161616;--muted:#595959;--rule:#dedede;--paper:#fff}
+*{box-sizing:border-box}body{margin:0;color:var(--ink);background:var(--paper);font:15px/1.6 var(--font)}
+header,footer,.line,.tools{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap}
+header,footer{padding:18px 5vw;border-bottom:1px solid var(--rule)}header strong{font-size:18px;letter-spacing:-.6px}
+main{max-width:1140px;margin:42px auto;padding:0 5vw}
+small,.caption,footer,.tools{font-size:13px;color:var(--muted)}
+.caption{font-size:11px;letter-spacing:1.4px;text-transform:uppercase;font-weight:650}
+h1,h2,h3,p{margin:0}h1{font-size:clamp(26px,3vw,34px);letter-spacing:-1.2px;font-weight:590}
+h2{font-size:21px;letter-spacing:-.5px;font-weight:600}h3{font-size:15px;font-weight:600}
+p{color:var(--muted);max-width:66ch}select{padding:8px 12px;border:1px solid #aaa;background:white;font:inherit;color:var(--ink)}
+.tools{background:#f6f6f6;padding:12px 16px;margin-bottom:44px}
+section{padding:28px 0;border-top:1px solid var(--rule)}.lead{margin:24px 0 0;padding:24px 0 32px}
+.lead p{font-size:16px;margin-top:6px}.grid{display:grid;grid-template-columns:1.6fr 1fr;gap:60px}
+section h2{margin-bottom:16px}article{padding:15px 0}article+article,details{border-top:1px solid var(--rule)}
+summary{cursor:pointer;padding:13px 0;font-weight:540}details p{padding:0 0 14px}
+aside p{margin:6px 0 18px}.tag{background:#f1dede;padding:4px 9px;font-size:13px}
+footer{border-top:1px solid var(--rule);border-bottom:0}a{color:inherit}
+@media(max-width:730px){.grid{grid-template-columns:1fr;gap:0}main{margin:20px auto}.tools{margin-bottom:24px;gap:6px}select{width:100%}.lead{margin-top:18px}.line{gap:8px}section{padding:20px 0}}
+</style>
+<header><strong>Golden Egg</strong><small>Command Center &nbsp; / &nbsp; Morning briefing</small></header>
+<main>
+<div class="tools"><label for="mode">Design preview · No live data</label>
+<select id="mode"><option>Incomplete research</option><option>Complete · No qualifying trades</option><option>Awaiting market confirmation</option></select></div>
+<div class="line"><h1>Morning briefing</h1><span class="caption">Pre-market &nbsp; / &nbsp; IST</span></div>
+<div aria-live="polite">
+<section class="lead"><div class="line"><h2 id="title"></h2><span class="tag" id="state"></span></div><p id="reason"></p></section>
+<div class="grid"><div><section><h2>What needs attention</h2>
+<article><h3 id="focus"></h3><p id="why"></p></article>
+<article><h3>Existing positions</h3><p id="portfolio"></p></article></section>
+<section><h2>Research record</h2>
+<details><summary>What could change this assessment?</summary><p id="change"></p></details>
+<details><summary>How is a rejection recorded?</summary><p>Keep the original hypothesis, contrary evidence, failure reason and evaluation horizon. Later evidence creates a linked decision.</p></details>
+<details><summary>How is coverage checked?</summary><p>Compare expected instruments and sources with completed checks at the cutoff. Inspect late arrivals and revisions separately. An empty list alone cannot establish that the search was complete.</p></details>
+</section></div>
+<aside><section><h2>Evidence status</h2>
+<h3>Market and filing coverage</h3><p id="coverage"></p>
+<h3>Decision cutoff</h3><p>Illustration only. A real briefing shows the session date, cutoff and last successful refresh.</p>
+<h3>Trading authority</h3><p>Research only. No orders can be placed here.</p>
+</section><section><h2>Next check</h2><p id="next"></p></section></aside></div>
+</div></main>
+<footer><span>Golden Egg &nbsp; / &nbsp; Design study 01</span><span>Illustrative states only · No market observations</span></footer>
+<script>
+const states=[
+['The search is incomplete','Coverage gap','The missing evidence prevents a conclusion about whether any trades qualify.','Check source availability','Identify which instruments and events were missed before rerunning the search.','Exposure is unknown until holdings and cash are reconciled.','A successful retry produces a new briefing with its own cutoff. The missed run stays in the archive.','Required sources are missing.','Restore the affected sources and verify the exchange session.'],
+['No trades qualified','Review complete','All required checks finished for the selected universe. No candidate cleared every gate.','Keep the rejection reasons','Review the evidence behind each exclusion. Do not lower standards to increase activity.','Review existing positions independently of the search for new opportunities.','New material evidence or a later scheduled review may justify a fresh assessment.','Complete for the selected scope in this example.','Reassess on material changes or at the next scheduled review.'],
+['Wait for opening confirmation','Pending','The research case still needs a fresh quote and a new risk calculation before it can be considered actionable.','Check whether the entry still makes sense','A gap can change the downside, available upside and permitted position size.','Recheck available cash and overlapping exposure before sizing.','Fresh evidence can confirm the plan, invalidate it or require an independently reviewed revision.','Research complete in this example. Opening evidence pending.','Verify the session and quote freshness, then rerun all dependent checks.']
+];
+const mode=document.getElementById('mode');
+function show(){['title','state','reason','focus','why','portfolio','change','coverage','next'].forEach((key,i)=>document.getElementById(key).textContent=states[mode.selectedIndex][i]);document.getElementById('state').style.background=mode.selectedIndex?'#f1f1f1':'#f1dede';document.querySelectorAll('details').forEach(d=>d.open=false)}
+mode.onchange=show;show()
+</script></html>
