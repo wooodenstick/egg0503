@@ -70,6 +70,7 @@ export function LocalReview({ lab, row }: { lab: Lab; row: Row }) {
   const [note, N] = useState<Note>(),
     [error, E] = useState(""),
     [busy, B] = useState(false);
+  const [question, ask] = useState("");
   const unavailable = ["Incomplete", "Stale"].includes(lab.mode);
   async function request() {
     B(true);
@@ -77,6 +78,7 @@ export function LocalReview({ lab, row }: { lab: Lab; row: Row }) {
     try {
       const x: Note = await api("review/" + row.symbol, lab.token, {
         revision: lab.revision,
+        question,
       });
       if (x.snapshot !== row.id) throw Error("Snapshot mismatch.");
       N(x);
@@ -104,6 +106,7 @@ export function LocalReview({ lab, row }: { lab: Lab; row: Row }) {
             {note.model} · {note.seconds}s initial run ·{" "}
             {note.digest.slice(0, 10)}
           </small>
+          <button onClick={() => N(undefined)}>Ask another question</button>
         </>
       ) : (
         <>
@@ -111,6 +114,16 @@ export function LocalReview({ lab, row }: { lab: Lab; row: Row }) {
             Qwen selects one of three objections. Only the original evidence and
             a predefined follow-up are shown. The model cannot change the plan.
           </p>
+          <label>
+            What should the reviewer challenge?
+            <input
+              type="text"
+              value={question}
+              onChange={(e) => ask(e.target.value)}
+              maxLength={240}
+              placeholder="Could low volume explain this move?"
+            />
+          </label>
           <button onClick={request} disabled={busy || unavailable}>
             {busy
               ? "Reviewing locally…"

@@ -1,5 +1,13 @@
 # Implementation log
 
+## Research, decisions and retrospectives
+
+Restored Neue Haas Grotesk throughout. Added annotated articles, evidence comparisons, plan acceptance before simulated fills, tighter stops, paper method governance, archived editions and performance letters. The separate static build runs mock calculations in the browser.
+
+## Editorial phases 1 and 2
+
+Added four mock editions, five recurring columns, sector illustrations, chart annotations, portfolio notices, contents, browser-local reading lists and visit summaries. Newsreader pairs with the local Haas files. Type Aa controls the pairing and reading preferences. No changes to execution or research rules.
+
 ## Editorial edition
 
 Reworked the ten sections around a daily front page, monochrome charts and full-page research notes. Added local Neue Haas Grotesk fonts and a labelled AI illustration of Mumbai. The simulation and risk rules are unchanged.

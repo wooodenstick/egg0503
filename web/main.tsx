@@ -1,7 +1,14 @@
+import { Review, Governance, Editions, useImprint } from "./Memory";
+
+import { Feature, Decision, Holding, Comparison } from "./Folio";
+import "./style.css";
+import { usePublication, Front, Tools } from "./Publication";
+import "./publication.css";
+import "./folio.css";
 import { Research, LocalReview, type Method } from "./Research";
 import React, { useState, useEffect } from "react";
 import { createRoot } from "react-dom/client";
-import "./style.css";
+
 type Limits = {
   deployment: number;
   correlated: number;
@@ -14,6 +21,7 @@ type Limits = {
   sector: number;
 };
 export type Row = {
+  savedDate?: string;
   signals: string[];
   binding: string[];
   cluster: string[];
@@ -59,7 +67,21 @@ export type Row = {
   record?: number;
   revision?: number;
 };
-type Entry = {
+export type Entry = {
+  quote?: string;
+  acceptedAt?: number;
+  revised?: number;
+  previous?: number;
+  method?: string;
+  since?: number;
+  test?: {
+    net: number;
+    trades: number;
+    passed: boolean;
+    start: string;
+    end: string;
+  };
+
   originalRisk?: number;
   debited?: number;
   symbol: string;
@@ -224,7 +246,7 @@ function Plot({
   const [hover, H] = useState<number | null>(null);
   const w = mini ? 88 : 580,
     h = mini ? 27 : 165,
-    pad = mini ? 2 : 12,
+    pad = mini ? 2 : 23,
     low = Math.min(...values),
     high = Math.max(...values);
   const x = (i: number) => (i * w) / (values.length - 1),
@@ -236,18 +258,34 @@ function Plot({
   return (
     <div className={mini ? "mini" : "chart"}>
       {!mini && (
-        <div className="charthead">
+        <div className="charthead" aria-live="polite">
           <strong>{fmt(values[i])}</strong>
           {change(100 * (values[i] / values[0] - 1))}
           <small>{hover === null ? "30 sessions" : date(dates[i])}</small>
         </div>
       )}
       <svg
+        tabIndex={mini ? undefined : 0}
+        onBlur={() => H(null)}
+        onKeyDown={(e) => {
+          if (!mini && ["ArrowLeft", "ArrowRight"].includes(e.key)) {
+            e.preventDefault();
+            H(
+              Math.max(
+                0,
+                Math.min(
+                  values.length - 1,
+                  i + (e.key === "ArrowLeft" ? -1 : 1),
+                ),
+              ),
+            );
+          }
+        }}
         role="img"
         aria-label={"From " + fmt(values[0]) + " to " + fmt(values.at(-1)!)}
         viewBox={"0 0 " + w + " " + h}
         preserveAspectRatio="none"
-        onMouseMove={(e) => {
+        onPointerMove={(e) => {
           if (!mini) {
             const r = e.currentTarget.getBoundingClientRect();
             H(
@@ -290,16 +328,58 @@ function Plot({
               stroke="#aaa"
               strokeDasharray="3 3"
             />
+            {[low, high].map((v, k) => (
+              <g key={k}>
+                <circle
+                  cx={x(values.indexOf(v))}
+                  cy={y(v)}
+                  r="4"
+                  fill="white"
+                  stroke="#111"
+                />
+                <text
+                  x={x(values.indexOf(v))}
+                  y={y(v) + (k ? -10 : 18)}
+                  fontSize="14"
+                  textAnchor={
+                    values.indexOf(v) < 3
+                      ? "start"
+                      : values.indexOf(v) > 26
+                        ? "end"
+                        : "middle"
+                  }
+                >
+                  {k ? "High" : "Low"}
+                </text>
+              </g>
+            ))}
             <circle cx={x(i)} cy={y(values[i])} r="4" fill="#111" />
           </>
         )}
       </svg>
       {!mini && (
-        <div className="ticks">
-          {[0, 7, 14, 21, 29].map((j) => (
-            <span key={j}>{date(dates[j]).slice(0, -5)}</span>
-          ))}
-        </div>
+        <>
+          <div className="ticks">
+            {[0, 7, 14, 21, 29].map((j) => (
+              <span key={j}>{date(dates[j]).slice(0, -5)}</span>
+            ))}
+          </div>
+          <div className="chartnote">
+            <small>
+              Fig. 01 · {price ? "Closing price" : "Equal-weight basket"} ·
+              Simulated series
+            </small>
+            <div>
+              {[low, high].map((v, j) => (
+                <button key={j} onClick={() => H(values.indexOf(v))}>
+                  {j ? "High" : "Low"} {fmt(v)} ·{" "}
+                  {date(dates[values.indexOf(v)]).slice(0, -5)}
+                </button>
+              ))}
+              <button onClick={() => H(null)}>Latest</button>
+            </div>
+          </div>
+        </>
       )}
     </div>
   );
@@ -319,7 +399,32 @@ function Stats({ pairs }: { pairs: [string, React.ReactNode][] }) {
 function Empty({ children }: { children: React.ReactNode }) {
   return <p className="empty">{children}</p>;
 }
+declare const __PAPER_DEMO__: boolean;
+const demo = typeof __PAPER_DEMO__ !== "undefined" && __PAPER_DEMO__;
+let seq = 0;
+const worker = demo ? new Worker("/assets/demo-worker.js") : null;
 async function api(path: string, token?: string, body?: object) {
+  if (worker)
+    return new Promise<any>((resolve, reject) => {
+      const id = ++seq;
+      const done = () => {
+        worker.removeEventListener("message", receive);
+        worker.removeEventListener("error", broken);
+      };
+      function receive(e: MessageEvent) {
+        if (e.data.id !== id) return;
+        done();
+        if (e.data.error) reject(Error(e.data.error));
+        else resolve(e.data.result);
+      }
+      function broken() {
+        done();
+        reject(Error("Demo runtime unavailable. Refresh to retry."));
+      }
+      worker.addEventListener("message", receive);
+      worker.addEventListener("error", broken);
+      worker.postMessage({ path, id, body });
+    });
   const r = await fetch(
     "/api/" + path,
     token
@@ -351,12 +456,13 @@ function App() {
   if (!lab)
     return (
       <div className="boot">
-        Golden Egg &nbsp; / &nbsp; {err || "Opening research lab…"}
+        Golden Egg &nbsp; / &nbsp; {err || "Opening the paper edition…"}
       </div>
     );
   return <Desk lab={lab} set={set} />;
 }
 function Desk({ lab: L, set }: { lab: Lab; set: (v: Lab) => void }) {
+  const paper = usePublication(L);
   const [page, P] = useState(0),
     [drawer, D] = useState<Row | null>(null),
     [query, Q] = useState(""),
@@ -373,6 +479,8 @@ function Desk({ lab: L, set }: { lab: Lab; set: (v: Lab) => void }) {
   const sectors = Object.entries(L.sectors).sort((a, b) => b[1] - a[1]);
   const covered = !["Stale", "Incomplete"].includes(mode);
   const go = (n: number) => {
+    paper.show("");
+    paper.read(null);
     P(n);
     Q("");
     F("All");
@@ -416,11 +524,22 @@ function Desk({ lab: L, set }: { lab: Lab; set: (v: Lab) => void }) {
           revision: L.revision,
           ...payload,
         });
+        if (action === "restart") paper.reset();
         set(result);
-        D(null);
+        if (action !== "accept" && action !== "highlight") D(null);
         M(
           (
             {
+              accept: "Plan accepted. No paper position opened.",
+              defer: "Deferred for review in Journal.",
+              reject: "Rejection recorded.",
+              investigate: "Research question added to Journal.",
+              highlight: "Annotation saved.",
+              revise: "Revision recorded.",
+              suspend: "Method suspended.",
+              revalidate: "Validation recorded. See the method review.",
+              approve: "Approved for paper use only.",
+              lesson: "Lesson filed for testing.",
               open: "Paper position recorded.",
               close: "Paper exit recorded.",
               reduce: "Partial paper exit recorded.",
@@ -512,7 +631,7 @@ function Desk({ lab: L, set }: { lab: Lab; set: (v: Lab) => void }) {
       </Empty>
     );
   const sectorBlock = (
-    <div className="sector">
+    <div className="sector" id="part9">
       <h2>Sector strength</h2>
       <small>Equal weight · 5 sessions</small>
       {sectors.map(([s, v]) => (
@@ -555,7 +674,18 @@ function Desk({ lab: L, set }: { lab: Lab; set: (v: Lab) => void }) {
     ));
   const issue = String(t - 89).padStart(3, "0");
   const leader = sectors[0][0] === "Industrials" ? "Industrial" : sectors[0][0];
-  const counts = ["None", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine"];
+  const counts = [
+    "None",
+    "One",
+    "Two",
+    "Three",
+    "Four",
+    "Five",
+    "Six",
+    "Seven",
+    "Eight",
+    "Nine",
+  ];
   const dayName = new Date(dates[t] + "T00:00:00Z").toLocaleDateString(
     "en-GB",
     { weekday: "long", timeZone: "UTC" },
@@ -582,9 +712,17 @@ function Desk({ lab: L, set }: { lab: Lab; set: (v: Lab) => void }) {
         " of nine stocks closed higher today. " +
         (best
           ? best.name +
-            (best.r === 0 ? " ended flat" : (best.r > 0 ? " gained " : " lost ") + Math.abs(best.r).toFixed(2) + "%") +
+            (best.r === 0
+              ? " ended flat"
+              : (best.r > 0 ? " gained " : " lost ") +
+                Math.abs(best.r).toFixed(2) +
+                "%") +
             " over five sessions and " +
-            (eligible.length === 1 ? "was the only security to make the shortlist." : "topped a shortlist of " + (counts[eligible.length]?.toLowerCase() ?? eligible.length) + ".")
+            (eligible.length === 1
+              ? "was the only security to make the shortlist."
+              : "topped a shortlist of " +
+                (counts[eligible.length]?.toLowerCase() ?? eligible.length) +
+                ".")
           : "No new position met both the research and risk requirements.");
   const intros = [
     "",
@@ -598,6 +736,7 @@ function Desk({ lab: L, set }: { lab: Lab; set: (v: Lab) => void }) {
     "Ten ways to test a market idea. Each faces the same limits on capital and risk.",
     "Set the limits for this paper portfolio and inspect imported evidence.",
   ];
+  const filing = useImprint(L, page, paper.edition);
   const journal = [...L.events].reverse();
   const allowedAdvance = covered && t < L.limit && !busy;
   const heading = (title: string, n: number, button: string) => (
@@ -611,646 +750,703 @@ function Desk({ lab: L, set }: { lab: Lab; set: (v: Lab) => void }) {
   );
   return (
     <>
-      <main>
-        <header>
-          <div className="mast">
-            <div className="dateline">
-              <b>
-                {dayName}, {date(dates[t])}
-              </b>
-              <span>Issue No. {issue} &nbsp; / &nbsp; India</span>
-            </div>
-            <button className="brand" onClick={() => go(0)}>
-              Golden Egg
-            </button>
-            <div className="right">
-              <span>Paper edition · Mock data</span>
-              <button disabled={!allowedAdvance} onClick={() => act("advance")}>
-                Next session <Icon n={10} />
-              </button>
-            </div>
-          </div>
-          <div className="mobilebar">
-            <span>
-              {date(dates[t])} · No. {issue}
-            </span>
-            <button
-              aria-label="Navigation"
-              aria-expanded={menu}
-              onClick={() => U(!menu)}
-              className="menu"
-            >
-              {menu ? "Close" : "Sections"} <Icon n={menu ? 11 : 13} />
-            </button>
-          </div>
-          <nav className={menu ? "shown" : ""} aria-label="Sections">
-            {names.map((name, i) => (
-              <button
-                aria-current={page === i ? "page" : undefined}
-                key={name}
-                onClick={() => go(i)}
-              >
-                {name}
-              </button>
-            ))}
-          </nav>
-        </header>
-        <section className={"edition page-" + page}>
-          {page !== 0 && (
-            <div className="title">
-              <div>
-                <span className="eyebrow">
-                  Section {String(page + 1).padStart(2, "0")} / 10
-                </span>
-                <h1>{names[page]}</h1>
-              </div>
-              <p>{intros[page]}</p>
-            </div>
-          )}
-          {message && !drawer && (
-            <div className="notice" role="status">
-              {message}
-              <button onClick={() => M("")} aria-label="Dismiss">
-                <Icon n={11} />
-              </button>
-            </div>
-          )}
-          {mode !== "Normal" && (
-            <div className="notice">
-              {mode} · New paper entries blocked. Values below are for
-              inspection only.<button onClick={() => go(9)}>Settings</button>
-            </div>
-          )}
-          {page === 0 && (
-            <>
-              <div className="brief">
-                <div className="story">
-                  <span className="eyebrow">Daily briefing</span>
-                  <h1>{headline}</h1>
-                  <p>{standfirst}</p>
-                  <button
-                    className="read"
-                    onClick={() => (best ? open(best) : go(1))}
-                  >
-                    {best
-                      ? "Read the " + best.name + " analysis"
-                      : "Review the exclusions"}{" "}
-                    <Icon n={10} />
-                  </button>
-                </div>
-                <figure>
-                  <img
-                    src="/assets/sealink.png"
-                    alt="Monochrome illustration of the cable-stayed Bandra–Worli Sea Link and Mumbai skyline"
-                  />
-                  <figcaption>
-                    <span>Bandra–Worli Sea Link, Mumbai</span>
-                    <span>AI illustration</span>
-                  </figcaption>
-                </figure>
-              </div>
-              {b.positions.length > 0 && (
-                <button className="notice" onClick={() => go(5)}>
-                  {b.positions.length} open positions · {cash(b.risk)} at risk
-                  under stress <Icon n={10} />
-                </button>
-              )}
-              <div className="columns">
-                <div>
-                  {heading("On the shortlist", 1, "All opportunities")}
-                  {eligible.length ? (
-                    eligible.map((r, i) => (
-                      <button
-                        key={r.symbol}
-                        className="storyrow"
-                        onClick={() => open(r)}
-                      >
-                        <span className="number">
-                          {String(i + 1).padStart(2, "0")}
-                        </span>
-                        <span>
-                          <strong>{r.name}</strong>
-                          <small>{r.event}</small>
-                        </span>
-                        <Plot mini values={r.bars.map((b) => b[3])} />
-                        <span className="return">
-                          {change(r.r)}
-                          <small>5 sessions</small>
-                        </span>
-                        <Icon n={10} />
-                      </button>
-                    ))
-                  ) : (
-                    <Empty>
-                      {covered
-                        ? "No paper entries for this edition."
-                        : "Incomplete coverage. The shortlist is on hold."}
-                    </Empty>
-                  )}
-                </div>
-                <div>
-                  {heading("Market pulse", 2, "Markets")}
-                  <small>Nine equities · Equal weight · Rebased to 100</small>
-                  <Plot values={L.basket} dates={dates.slice(-30)} />
-                </div>
-              </div>
-              <div className="columns">
-                <div>
-                  {heading("Dispatches", 4, "All reports")}
-                  {news([...rows].sort((a, b) => a.age - b.age).slice(0, 4))}
-                </div>
-                {sectorBlock}
-              </div>
-            </>
-          )}
-          {page === 1 && (
-            <>
-              <p>
-                We rank each group by its five-session return above the basket.
-                Each company appears once, even when several methods flag it.
-              </p>
-              {toolbar(["Paper eligible", "Rejected", "Blocked"])}
-              {table(
-                rows.filter(
-                  (r) => match(r) && (filter === "All" || filter === r.verdict),
-                ),
-              )}
-            </>
-          )}
-          {page === 2 && (
-            <>
-              <Stats
-                pairs={[
-                  ["Five-session return", change(L.market)],
-                  ["Advancing", rising],
-                  [
-                    "Declining",
-                    rows.filter((r) => r.kind === "Equity" && r.day < 0).length,
-                  ],
-                  ["Coverage", covered ? "9 equities" : "Incomplete"],
-                ]}
-              />
-              {market}
-              <h2>Sector constituents</h2>
-              {toolbar(sectors.map((s) => s[0]))}
-              {table(
-                rows.filter(
-                  (r) =>
-                    r.kind === "Equity" &&
-                    match(r) &&
-                    (filter === "All" || r.sector === filter),
-                ),
-              )}
-            </>
-          )}
-          {page === 3 && (
-            <>
-              <p></p>
-              {toolbar(["Equity", "ETF"])}
-              {table(
-                rows.filter(
-                  (r) => match(r) && (filter === "All" || r.kind === filter),
-                ),
-              )}
-            </>
-          )}
-          {page === 4 && (
-            <>
-              <p></p>
-              {toolbar()}
-              {news([...rows].filter(match).sort((a, b) => a.age - b.age))}
-              {!rows.some(match) && <Empty>No matching events.</Empty>}
-            </>
-          )}
-          {page === 5 && (
-            <>
-              <Stats
-                pairs={[
-                  ["Available cash", cash(b.cash)],
-                  ["Market value", cash(b.deployed)],
-                  ["Realised P&L", cash(b.realised)],
-                  ["Open P&L after exit fees", cash(b.unrealised)],
-                ]}
-              />
-              <h2>Loss capacity</h2>
-              <p>
-                Marked to simulated liquidation value. Open stress risk is
-                reserved against each limit before any new entry.
-              </p>
-              {(["daily", "weekly", "drawdown"] as const).map((k, i) => (
-                <div className="pair" key={k}>
-                  <span>{["Day loss", "Week loss", "Peak drawdown"][i]}</span>
-                  <b>
-                    {cash(b.losses[k])} / {cash(limits[k] * 100)}
-                  </b>
-                </div>
-              ))}
-              <div className="pair">
-                <span>Capital deployed</span>
+      <div
+        className={"publication" + (paper.prefs.wide ? " spaced" : "")}
+        style={{ "--scale": paper.prefs.size } as React.CSSProperties}
+      >
+        <main inert={drawer ? true : undefined}>
+          <header>
+            <div className="mast">
+              <div className="dateline">
                 <b>
-                  {cash(b.deployed)} / {cash(limits.deployment * 100)}
+                  {dayName}, {date(dates[t])}
                 </b>
+                <span>Issue No. {issue} &nbsp; / &nbsp; India</span>
               </div>
-              <p>Equity after exit costs {cash(b.curve.at(-1)!)}</p>
-              <h2>Open positions</h2>
-              {!b.positions.length && (
-                <Empty>
-                  No open positions.{" "}
-                  <button className="link" onClick={() => go(1)}>
-                    Explore the paper queue <Icon n={10} />
-                  </button>
-                </Empty>
-              )}
-              {b.positions.map((h) => (
-                <article key={h.symbol}>
-                  <div className="heading">
-                    <h2>
-                      {h.symbol} · {h.q} units
-                    </h2>
-                    <button onClick={() => open(h.snapshot!)}>
-                      Original plan
-                    </button>
-                  </div>
-                  <Stats
-                    pairs={[
-                      ["Paper entry", cash(h.entry)],
-                      ["Mark", cash(h.mark)],
-                      ["Planned stop", cash(h.stop)],
-                      ["Target", cash(h.target)],
-                      ["Net P&L", cash(h.pnl)],
-                      ["Stress risk", cash(h.risk)],
-                    ]}
-                  />
-                  <button
-                    disabled={!covered || busy}
-                    onClick={() => {
-                      if (
-                        confirm(
-                          "Close " +
-                            h.symbol +
-                            " at the simulated mark of " +
-                            cash(h.mark) +
-                            "?",
-                        )
-                      )
-                        act("close", { symbol: h.symbol });
-                    }}
-                  >
-                    Close paper position
-                  </button>
-                  {h.originalRisk != null && (
-                    <p>
-                      Original stress allowance {cash(h.originalRisk)} · Loss
-                      debits {cash(h.debited ?? 0)} · Remaining{" "}
-                      {cash(Math.max(0, h.originalRisk - (h.debited ?? 0)))}
-                    </p>
-                  )}
-                  {h.q > 1 && (
-                    <details key={h.q}>
-                      <summary>Reduce this position</summary>
-                      <form
-                        onSubmit={(e) => {
-                          e.preventDefault();
-                          const f = new FormData(e.currentTarget);
-                          act("reduce", {
-                            symbol: h.symbol,
-                            q: Number(f.get("units")),
-                            note: f.get("reason"),
-                          });
-                        }}
-                      >
-                        <p>
-                          Sell part of the holding at the simulated mark. An
-                          additional exit fee applies. The original stop, target
-                          and deadline remain fixed.
-                        </p>
-                        <label>
-                          Units to sell
-                          <input
-                            name="units"
-                            required
-                            type="number"
-                            min={1}
-                            max={h.q - 1}
-                          />
-                        </label>
-                        <label>
-                          Reason for reducing
-                          <input required name="reason" maxLength={600} />
-                        </label>
-                        <button disabled={!covered || busy}>
-                          Record reduction
-                        </button>
-                      </form>
-                    </details>
-                  )}
-                </article>
+              <button className="brand" onClick={() => go(0)}>
+                Golden Egg
+              </button>
+              <div className="right">
+                <span>
+                  {demo
+                    ? "Browser demo · Mock data"
+                    : "Paper edition · Mock data"}
+                </span>
+                <button
+                  disabled={!allowedAdvance}
+                  onClick={() => act("advance")}
+                >
+                  Next session <Icon n={10} />
+                </button>
+              </div>
+            </div>
+            <div className="mobilebar">
+              <span>
+                {date(dates[t])} · No. {issue}
+              </span>
+              <button
+                aria-label="Navigation"
+                aria-expanded={menu}
+                onClick={() => U(!menu)}
+                className="menu"
+              >
+                {menu ? "Close" : "Sections"} <Icon n={menu ? 11 : 13} />
+              </button>
+            </div>
+            <nav className={menu ? "shown" : ""} aria-label="Sections">
+              {names.map((name, i) => (
+                <button
+                  aria-current={page === i ? "page" : undefined}
+                  key={name}
+                  onClick={() => go(i)}
+                >
+                  {name}
+                </button>
               ))}
-              <h2>Exposure</h2>
-              <p>
-                Stressed loss on open trades is {cash(b.risk)} against a
-                simulated limit of {cash(limits.aggregate * 100)}. Gaps can
-                exceed this estimate.
-              </p>
-              {sectors.map(([s]) => (
-                <div className="pair" key={s}>
-                  <span>{s}</span>
+            </nav>
+          </header>
+          <Tools paper={paper} front={page === 0} go={go} open={open} />
+          <section className={"edition page-" + page}>
+            {page !== 0 && (
+              <div className="title">
+                <div>
+                  <span className="eyebrow">
+                    Section {String(page + 1).padStart(2, "0")} / 10
+                  </span>
+                  <h1>{names[page]}</h1>
+                </div>
+                <p>{intros[page]}</p>
+              </div>
+            )}
+            {filing && <p role="alert">{filing}</p>}
+            {message && !drawer && (
+              <div className="notice" role="status">
+                {message}
+                <button onClick={() => M("")} aria-label="Dismiss">
+                  <Icon n={11} />
+                </button>
+              </div>
+            )}
+            {mode !== "Normal" && (
+              <div className="notice">
+                {mode} · New paper entries blocked. Values below are for
+                inspection only.<button onClick={() => go(9)}>Settings</button>
+              </div>
+            )}
+            {page === 0 && (
+              <>
+                <Front
+                  l={L}
+                  paper={paper}
+                  open={open}
+                  go={go}
+                  headline={headline}
+                  standfirst={standfirst}
+                >
+                  <div className="columns">
+                    <div id="part6">
+                      {heading("On the shortlist", 1, "All opportunities")}
+                      {eligible.length ? (
+                        eligible.map((r, i) => (
+                          <button
+                            key={r.symbol}
+                            className="storyrow"
+                            onClick={() => open(r)}
+                          >
+                            <span className="number">
+                              {String(i + 1).padStart(2, "0")}
+                            </span>
+                            <span>
+                              <strong>{r.name}</strong>
+                              <small>{r.event}</small>
+                            </span>
+                            <Plot mini values={r.bars.map((b) => b[3])} />
+                            <span className="return">
+                              {change(r.r)}
+                              <small>5 sessions</small>
+                            </span>
+                            <Icon n={10} />
+                          </button>
+                        ))
+                      ) : (
+                        <Empty>
+                          {covered
+                            ? "No paper entries for this edition."
+                            : "Incomplete coverage. The shortlist is on hold."}
+                        </Empty>
+                      )}
+                    </div>
+                    <div id="part7">
+                      {heading("Market pulse", 2, "Markets")}
+                      <small>
+                        Nine equities · Equal weight · Rebased to 100
+                      </small>
+                      <Plot values={L.basket} dates={dates.slice(-30)} />
+                    </div>
+                  </div>
+                  <div className="columns">
+                    <div id="part8">
+                      {heading("Dispatches", 4, "All reports")}
+                      {news(
+                        [...rows].sort((a, b) => a.age - b.age).slice(0, 4),
+                      )}
+                    </div>
+                    {sectorBlock}
+                  </div>
+                </Front>
+              </>
+            )}
+            {page === 1 && (
+              <>
+                <p>
+                  We rank each group by its five-session return above the
+                  basket. Each company appears once, even when several methods
+                  flag it.
+                </p>
+                <Comparison l={L} open={open} />
+                {toolbar(["Paper eligible", "Rejected", "Blocked"])}
+                {table(
+                  rows.filter(
+                    (r) =>
+                      match(r) && (filter === "All" || filter === r.verdict),
+                  ),
+                )}
+              </>
+            )}
+            {page === 2 && (
+              <>
+                <Stats
+                  pairs={[
+                    ["Five-session return", change(L.market)],
+                    ["Advancing", rising],
+                    [
+                      "Declining",
+                      rows.filter((r) => r.kind === "Equity" && r.day < 0)
+                        .length,
+                    ],
+                    ["Coverage", covered ? "9 equities" : "Incomplete"],
+                  ]}
+                />
+                {market}
+                <h2>Sector constituents</h2>
+                {toolbar(sectors.map((s) => s[0]))}
+                {table(
+                  rows.filter(
+                    (r) =>
+                      r.kind === "Equity" &&
+                      match(r) &&
+                      (filter === "All" || r.sector === filter),
+                  ),
+                )}
+              </>
+            )}
+            {page === 3 && (
+              <>
+                <p></p>
+                {toolbar(["Equity", "ETF"])}
+                {table(
+                  rows.filter(
+                    (r) => match(r) && (filter === "All" || r.kind === filter),
+                  ),
+                )}
+              </>
+            )}
+            {page === 4 && (
+              <>
+                <p></p>
+                {toolbar()}
+                {news([...rows].filter(match).sort((a, b) => a.age - b.age))}
+                {!rows.some(match) && <Empty>No matching events.</Empty>}
+              </>
+            )}
+            {page === 5 && (
+              <>
+                <Stats
+                  pairs={[
+                    ["Available cash", cash(b.cash)],
+                    ["Market value", cash(b.deployed)],
+                    ["Realised P&L", cash(b.realised)],
+                    ["Open P&L after exit fees", cash(b.unrealised)],
+                  ]}
+                />
+                <h2>Loss capacity</h2>
+                <p>
+                  Marked to simulated liquidation value. Open stress risk is
+                  reserved against each limit before any new entry.
+                </p>
+                {(["daily", "weekly", "drawdown"] as const).map((k, i) => (
+                  <div className="pair" key={k}>
+                    <span>{["Day loss", "Week loss", "Peak drawdown"][i]}</span>
+                    <b>
+                      {cash(b.losses[k])} / {cash(limits[k] * 100)}
+                    </b>
+                  </div>
+                ))}
+                <div className="pair">
+                  <span>Capital deployed</span>
                   <b>
-                    {cash(
-                      b.positions
-                        .filter((p) => p.sector === s)
-                        .reduce((v, p) => v + p.mark * p.q, 0),
-                    )}
+                    {cash(b.deployed)} / {cash(limits.deployment * 100)}
                   </b>
                 </div>
-              ))}
-            </>
-          )}
-          {page === 6 && (
-            <>
-              <p>
-                Add a note from any security to keep your reasoning alongside
-                your trades.
-              </p>
-              {toolbar(["Open", "Reduce", "Close", "Note", "Skip"])}
-              {journal
-                .filter(
+                <p>Equity after exit costs {cash(b.curve.at(-1)!)}</p>
+                <h2>Open positions</h2>
+                {!b.positions.length && (
+                  <Empty>
+                    No open positions.{" "}
+                    <button className="link" onClick={() => go(1)}>
+                      Explore the paper queue <Icon n={10} />
+                    </button>
+                  </Empty>
+                )}
+                {b.positions.map((h) => (
+                  <article key={h.symbol}>
+                    <div className="heading">
+                      <h2>
+                        {h.symbol} · {h.q} units
+                      </h2>
+                      <button onClick={() => open(h.snapshot!)}>
+                        Original plan
+                      </button>
+                    </div>
+                    <Stats
+                      pairs={[
+                        ["Paper entry", cash(h.entry)],
+                        ["Mark", cash(h.mark)],
+                        ["Planned stop", cash(h.stop)],
+                        ["Target", cash(h.target)],
+                        ["Net P&L", cash(h.pnl)],
+                        ["Stress risk", cash(h.risk)],
+                      ]}
+                    />
+                    <button
+                      disabled={!covered || busy}
+                      onClick={() => {
+                        if (
+                          confirm(
+                            "Close " +
+                              h.symbol +
+                              " at the simulated mark of " +
+                              cash(h.mark) +
+                              "?",
+                          )
+                        ) {
+                          const note = prompt("Optional exit rationale", "");
+                          if (note !== null)
+                            act("close", { symbol: h.symbol, note });
+                        }
+                      }}
+                    >
+                      Close paper position
+                    </button>
+                    <Holding l={L} h={h} act={act} busy={busy} />
+                    {h.originalRisk != null && (
+                      <p>
+                        Original stress allowance {cash(h.originalRisk)} · Loss
+                        debits {cash(h.debited ?? 0)} · Remaining{" "}
+                        {cash(Math.max(0, h.originalRisk - (h.debited ?? 0)))}
+                      </p>
+                    )}
+                    {h.q > 1 && (
+                      <details key={h.q}>
+                        <summary>Reduce this position</summary>
+                        <form
+                          onSubmit={(e) => {
+                            e.preventDefault();
+                            const f = new FormData(e.currentTarget);
+                            act("reduce", {
+                              symbol: h.symbol,
+                              q: Number(f.get("units")),
+                              note: f.get("reason"),
+                            });
+                          }}
+                        >
+                          <p>
+                            Sell part of the holding at the simulated mark. An
+                            additional exit fee applies. The original stop,
+                            target and deadline remain fixed.
+                          </p>
+                          <label>
+                            Units to sell
+                            <input
+                              name="units"
+                              required
+                              type="number"
+                              min={1}
+                              max={h.q - 1}
+                            />
+                          </label>
+                          <label>
+                            Reason for reducing
+                            <input required name="reason" maxLength={600} />
+                          </label>
+                          <button disabled={!covered || busy}>
+                            Record reduction
+                          </button>
+                        </form>
+                      </details>
+                    )}
+                  </article>
+                ))}
+                <h2>Exposure</h2>
+                <p>
+                  Stressed loss on open trades is {cash(b.risk)} against a
+                  simulated limit of {cash(limits.aggregate * 100)}. Gaps can
+                  exceed this estimate.
+                </p>
+                {sectors.map(([s]) => (
+                  <div className="pair" key={s}>
+                    <span>{s}</span>
+                    <b>
+                      {cash(
+                        b.positions
+                          .filter((p) => p.sector === s)
+                          .reduce((v, p) => v + p.mark * p.q, 0),
+                      )}
+                    </b>
+                  </div>
+                ))}
+              </>
+            )}
+            {page === 6 && <Review l={L} act={act} busy={busy} />}
+            {page === 6 && (
+              <>
+                <p>
+                  Add a note from any security to keep your reasoning alongside
+                  your trades.
+                </p>
+                {toolbar([
+                  "Accept",
+                  "Defer",
+                  "Reject",
+                  "Investigate",
+                  "Open",
+                  "Reduce",
+                  "Close",
+                  "Revise",
+                  "Note",
+                  "Highlight",
+                  "Lesson",
+                  "Suspend",
+                  "Revalidate",
+                  "Approve",
+                  "Skip",
+                ])}
+                {journal
+                  .filter(
+                    (e) =>
+                      (filter === "All" || filter === e.type) &&
+                      (e.symbol + " " + e.note + " " + (e.reason || ""))
+                        .toLowerCase()
+                        .includes(query.toLowerCase()),
+                  )
+                  .map((e, i) => (
+                    <article key={i}>
+                      <div className="line">
+                        <strong>
+                          {e.type} · {e.symbol}
+                        </strong>
+                        <small>{date(dates[e.t])}</small>
+                      </div>
+                      {e.quote && <blockquote>{e.quote}</blockquote>}
+                      {e.type === "Revise" && <p>New stop {cash(e.stop)}</p>}
+                      {!!e.q && (
+                        <p>
+                          {e.q} units at{" "}
+                          {cash(e.fill ?? e.entry ?? e.snapshot?.p!)} {e.reason}{" "}
+                          {e.pnl != null ? " · Net " + cash(e.pnl) : ""}
+                        </p>
+                      )}
+                      <p>{e.note}</p>
+                      {["Accept", "Defer", "Investigate"].includes(e.type) && (
+                        <button
+                          className="link"
+                          onClick={() =>
+                            open(rows.find((x) => x.symbol === e.symbol)!)
+                          }
+                        >
+                          Review current evidence
+                        </button>
+                      )}
+                      {e.snapshot && (
+                        <button onClick={() => open(e.snapshot!)}>
+                          View assessment
+                        </button>
+                      )}
+                    </article>
+                  ))}
+                {!journal.some(
                   (e) =>
                     (filter === "All" || filter === e.type) &&
                     (e.symbol + " " + e.note + " " + (e.reason || ""))
                       .toLowerCase()
                       .includes(query.toLowerCase()),
-                )
-                .map((e, i) => (
-                  <article key={i}>
-                    <div className="line">
+                ) && <Empty>No matching journal entries.</Empty>}
+              </>
+            )}
+            {page === 7 && <Editions />}
+            {page === 7 && (
+              <>
+                <p>
+                  The return beside each entry measures the price change,
+                  regardless of whether a trade took place.
+                </p>
+                {toolbar(["Paper eligible", "Rejected", "Blocked"])}
+                {L.archive
+                  .filter(
+                    (r) =>
+                      match(r) && (filter === "All" || r.verdict === filter),
+                  )
+                  .slice(0, showAll ? undefined : 30)
+                  .map((r) => (
+                    <button
+                      className="list archive"
+                      key={r.record}
+                      onClick={() => open(r)}
+                    >
+                      <small>
+                        {date(dates[r.asof])} · #{r.record}
+                      </small>
                       <strong>
-                        {e.type} · {e.symbol}
+                        {r.symbol} · {r.verdict}
                       </strong>
-                      <small>{date(dates[e.t])}</small>
-                    </div>
-                    {e.q && (
-                      <p>
-                        {e.q} units at {cash(e.fill ?? e.entry)} {e.reason}{" "}
-                        {e.pnl != null ? " · Net " + cash(e.pnl) : ""}
-                      </p>
-                    )}
-                    <p>{e.note}</p>
-                    {e.snapshot && (
-                      <button onClick={() => open(e.snapshot!)}>
-                        View assessment
-                      </button>
-                    )}
-                  </article>
-                ))}
-              {!journal.some(
-                (e) =>
-                  (filter === "All" || filter === e.type) &&
-                  (e.symbol + " " + e.note + " " + (e.reason || ""))
-                    .toLowerCase()
-                    .includes(query.toLowerCase()),
-              ) && <Empty>No matching journal entries.</Empty>}
-            </>
-          )}
-          {page === 7 && (
-            <>
-              <p>
-                The return beside each entry measures the price change,
-                regardless of whether a trade took place.
-              </p>
-              {toolbar(["Paper eligible", "Rejected", "Blocked"])}
-              {L.archive
-                .filter(
-                  (r) => match(r) && (filter === "All" || r.verdict === filter),
-                )
-                .slice(0, showAll ? undefined : 30)
-                .map((r) => (
-                  <button
-                    className="list archive"
-                    key={r.record}
-                    onClick={() => open(r)}
-                  >
-                    <small>
-                      {date(dates[r.asof])} · #{r.record}
-                    </small>
-                    <strong>
-                      {r.symbol} · {r.verdict}
-                    </strong>
-                    {r.outcome == null ? (
-                      <span>Pending</span>
-                    ) : (
-                      change(r.outcome)
-                    )}
-                    <Icon n={10} />
-                  </button>
-                ))}
-              {!L.archive.some(
-                (r) => match(r) && (filter === "All" || r.verdict === filter),
-              ) && <Empty>No matching records.</Empty>}
-              {!showAll &&
-                L.archive.filter(
-                  (r) => match(r) && (filter === "All" || r.verdict === filter),
-                ).length > 30 && (
-                  <button onClick={() => A(true)}>Show all snapshots</button>
-                )}
-            </>
-          )}
-          {page === 8 && <Research key={L.revision} lab={L} />}
-          {page === 9 && (
-            <>
-              <form
-                key={L.revision}
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  const f = new FormData(e.currentTarget);
-                  act("settings", {
-                    mode: f.get("mode"),
-                    limits: Object.fromEntries(
-                      Object.keys(limits).map((k) => [k, Number(f.get(k))]),
-                    ),
-                  });
-                }}
-              >
-                <h2>Paper trading limits</h2>
-                <p>
-                  These fictional limits apply to new paper entries only.
-                  Existing plans retain their original levels.
-                </p>
-                <label>
-                  Data and method state
-                  <select name="mode" defaultValue={mode}>
-                    {["Normal", "Incomplete", "Stale", "Suspended"].map((x) => (
-                      <option key={x}>{x}</option>
-                    ))}
-                  </select>
-                </label>
-                <div className="fields">
-                  {Object.entries(limits).map(([k, v]) => (
-                    <label key={k}>
-                      {
-                        {
-                          risk: "Stress risk per position",
-                          aggregate: "Total open stress risk",
-                          allocation: "Capital per position",
-                          sector: "Capital per sector",
-                          deployment: "Total deployment",
-                          correlated: "Correlated exposure",
-                          daily: "Daily loss",
-                          weekly: "Weekly loss",
-                          drawdown: "Peak drawdown",
-                        }[k]
-                      }
-                      (₹)
-                      <input
-                        type="number"
-                        name={k}
-                        min={1}
-                        max={1000000}
-                        defaultValue={v}
-                        required
-                      />
-                    </label>
+                      {r.outcome == null ? (
+                        <span>Pending</span>
+                      ) : (
+                        change(r.outcome)
+                      )}
+                      <Icon n={10} />
+                    </button>
                   ))}
-                </div>
-                <button className="dark" disabled={busy}>
-                  Save paper limits
-                </button>
-              </form>
-              <article>
-                <h2>Upstox · Staged data</h2>
-                <p>
-                  Run Check Upstox.cmd locally after activation. Inspect the
-                  separate Phase 1 database here. This check never contacts the
-                  broker or changes simulation data.
-                </p>
-                <button onClick={() => act("evidence")} disabled={busy}>
-                  {busy ? "Working…" : "Inspect local imports"}
-                </button>
-                {proof && (
-                  <>
-                    <Stats
-                      pairs={[
-                        ["Source payloads checked", proof.verified_payloads],
-                        ["Upstox reviews", proof.reviews],
-                        ["Excluded master rows", proof.excluded_rows],
-                      ]}
-                    />
-                    {!proof.reviews && (
-                      <Empty>No Upstox observations staged.</Empty>
-                    )}
-                    {proof.imports.map((x) => (
-                      <details key={x.review}>
-                        <summary>
-                          #{x.review} · {x.key} · {x.first} – {x.last}
-                        </summary>
-                        <p>
-                          {x.sector || "Sector unknown"} · {x.flags.join(" · ")}
-                        </p>
-                        <small>
-                          Imported{" "}
-                          {new Date(x.recorded).toLocaleString("en-IN", {
-                            timeZone: "Asia/Kolkata",
-                          })}{" "}
-                          IST · Review only
-                        </small>
-                        {x.sources?.income && (
-                          <article>
-                            <h3>Quarterly results · Consolidated · ₹ crore</h3>
-                            {x.sources.income.error ||
-                              x.sources.income.facts.map((f) => (
-                                <p key={f.period}>
-                                  {f.period} · Revenue {f.revenue ?? "unknown"}{" "}
-                                  · Operating profit {f.operating ?? "unknown"}{" "}
-                                  · Net profit {f.profit ?? "unknown"}
-                                </p>
-                              ))}
-                            <small>
-                              Current provider snapshot. Original publication
-                              times unverified.
-                            </small>
-                          </article>
-                        )}
-                        {x.sources?.news && (
-                          <article>
-                            <h3>News coverage · Recent week</h3>
-                            <p>
-                              {x.sources.news.error ||
-                                x.sources.news.count +
-                                  " distinct links on the first page. " +
-                                  (x.sources.news.more
-                                    ? "Coverage may be partial."
-                                    : "") +
-                                  (x.sources.news.latest
-                                    ? " Latest publication " +
-                                      x.sources.news.latest
-                                    : "")}
-                            </p>
-                          </article>
-                        )}
-                        {x.bars.map((y) => (
-                          <div key={y[0]} className="pair">
-                            <b>{y[0]}</b>
-                            <span>
-                              {y[2]
-                                ? "OHLC " +
-                                  y.slice(3, 7).join(" / ") +
-                                  " · Vol. " +
-                                  y[7]
-                                : y[1] === "closed"
-                                  ? "Closed"
-                                  : "Missing"}
-                            </span>
-                          </div>
-                        ))}
-                      </details>
-                    ))}
-                  </>
-                )}
-              </article>
-              <article>
-                <h2>New simulation</h2>
-                <p>
-                  Start a new paper ledger and return to the first session.
-                  Earlier runs stay in the local database, outside this view.
-                </p>
-                <button
-                  onClick={() => {
-                    if (
-                      confirm(
-                        "Start a fresh fictional portfolio? This hides the previous run.",
-                      )
-                    )
-                      act("restart");
+                {!L.archive.some(
+                  (r) => match(r) && (filter === "All" || r.verdict === filter),
+                ) && <Empty>No matching records.</Empty>}
+                {!showAll &&
+                  L.archive.filter(
+                    (r) =>
+                      match(r) && (filter === "All" || r.verdict === filter),
+                  ).length > 30 && (
+                    <button onClick={() => A(true)}>Show all snapshots</button>
+                  )}
+              </>
+            )}
+            {page === 8 && <Governance l={L} act={act} busy={busy} />}
+            {page === 8 && <Research key={L.revision} lab={L} />}
+            {page === 9 && (
+              <>
+                <form
+                  key={L.revision}
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    const f = new FormData(e.currentTarget);
+                    act("settings", {
+                      mode: f.get("mode"),
+                      limits: Object.fromEntries(
+                        Object.keys(limits).map((k) => [k, Number(f.get(k))]),
+                      ),
+                    });
                   }}
                 >
-                  Start new run
-                </button>
-              </article>
-            </>
-          )}
-        </section>
-        <footer>
-          <button onClick={() => go(0)}>Golden Egg</button>
-          <span>Fictional securities. Paper trading only.</span>
-          <button onClick={() => window.scrollTo(0, 0)}>Back to top ↑</button>
-        </footer>
-      </main>
-      {drawer && (
-        <Detail
-          row={drawer}
-          lab={L}
-          close={() => D(null)}
-          act={act}
-          busy={busy}
-          message={message}
-        />
-      )}
+                  <h2>Paper trading limits</h2>
+                  <p>
+                    These fictional limits apply to new paper entries only.
+                    Existing plans retain their original levels.
+                  </p>
+                  <label>
+                    Data and method state
+                    <select name="mode" defaultValue={mode}>
+                      {["Normal", "Incomplete", "Stale", "Suspended"].map(
+                        (x) => (
+                          <option key={x}>{x}</option>
+                        ),
+                      )}
+                    </select>
+                  </label>
+                  <div className="fields">
+                    {Object.entries(limits).map(([k, v]) => (
+                      <label key={k}>
+                        {
+                          {
+                            risk: "Stress risk per position",
+                            aggregate: "Total open stress risk",
+                            allocation: "Capital per position",
+                            sector: "Capital per sector",
+                            deployment: "Total deployment",
+                            correlated: "Correlated exposure",
+                            daily: "Daily loss",
+                            weekly: "Weekly loss",
+                            drawdown: "Peak drawdown",
+                          }[k]
+                        }
+                        (₹)
+                        <input
+                          type="number"
+                          name={k}
+                          min={1}
+                          max={1000000}
+                          defaultValue={v}
+                          required
+                        />
+                      </label>
+                    ))}
+                  </div>
+                  <button className="dark" disabled={busy}>
+                    Save paper limits
+                  </button>
+                </form>
+                {!demo && (
+                  <article>
+                    <h2>Upstox · Staged data</h2>
+                    <p>
+                      Run Check Upstox.cmd locally after activation. Inspect the
+                      separate Phase 1 database here. This check never contacts
+                      the broker or changes simulation data.
+                    </p>
+                    <button onClick={() => act("evidence")} disabled={busy}>
+                      {busy ? "Working…" : "Inspect local imports"}
+                    </button>
+                    {proof && (
+                      <>
+                        <Stats
+                          pairs={[
+                            [
+                              "Source payloads checked",
+                              proof.verified_payloads,
+                            ],
+                            ["Upstox reviews", proof.reviews],
+                            ["Excluded master rows", proof.excluded_rows],
+                          ]}
+                        />
+                        {!proof.reviews && (
+                          <Empty>No Upstox observations staged.</Empty>
+                        )}
+                        {proof.imports.map((x) => (
+                          <details key={x.review}>
+                            <summary>
+                              #{x.review} · {x.key} · {x.first} – {x.last}
+                            </summary>
+                            <p>
+                              {x.sector || "Sector unknown"} ·{" "}
+                              {x.flags.join(" · ")}
+                            </p>
+                            <small>
+                              Imported{" "}
+                              {new Date(x.recorded).toLocaleString("en-IN", {
+                                timeZone: "Asia/Kolkata",
+                              })}{" "}
+                              IST · Review only
+                            </small>
+                            {x.sources?.income && (
+                              <article>
+                                <h3>
+                                  Quarterly results · Consolidated · ₹ crore
+                                </h3>
+                                {x.sources.income.error ||
+                                  x.sources.income.facts.map((f) => (
+                                    <p key={f.period}>
+                                      {f.period} · Revenue{" "}
+                                      {f.revenue ?? "unknown"} · Operating
+                                      profit {f.operating ?? "unknown"} · Net
+                                      profit {f.profit ?? "unknown"}
+                                    </p>
+                                  ))}
+                                <small>
+                                  Current provider snapshot. Original
+                                  publication times unverified.
+                                </small>
+                              </article>
+                            )}
+                            {x.sources?.news && (
+                              <article>
+                                <h3>News coverage · Recent week</h3>
+                                <p>
+                                  {x.sources.news.error ||
+                                    x.sources.news.count +
+                                      " distinct links on the first page. " +
+                                      (x.sources.news.more
+                                        ? "Coverage may be partial."
+                                        : "") +
+                                      (x.sources.news.latest
+                                        ? " Latest publication " +
+                                          x.sources.news.latest
+                                        : "")}
+                                </p>
+                              </article>
+                            )}
+                            {x.bars.map((y) => (
+                              <div key={y[0]} className="pair">
+                                <b>{y[0]}</b>
+                                <span>
+                                  {y[2]
+                                    ? "OHLC " +
+                                      y.slice(3, 7).join(" / ") +
+                                      " · Vol. " +
+                                      y[7]
+                                    : y[1] === "closed"
+                                      ? "Closed"
+                                      : "Missing"}
+                                </span>
+                              </div>
+                            ))}
+                          </details>
+                        ))}
+                      </>
+                    )}
+                  </article>
+                )}
+                <article>
+                  <h2>New simulation</h2>
+                  <p>
+                    Start a new paper ledger and return to the first session.
+                    Earlier decisions stay outside this view.
+                  </p>
+                  <button
+                    onClick={() => {
+                      if (
+                        confirm(
+                          "Start a fresh fictional portfolio? This hides the previous run.",
+                        )
+                      )
+                        act("restart");
+                    }}
+                  >
+                    Start new run
+                  </button>
+                </article>
+              </>
+            )}
+          </section>
+          <footer>
+            <button onClick={() => go(0)}>Golden Egg</button>
+            <button onClick={() => window.print()}>Print / PDF</button>
+            <span>Fictional securities. Paper trading only.</span>
+            <button onClick={() => window.scrollTo(0, 0)}>Back to top ↑</button>
+          </footer>
+        </main>
+        {drawer && (
+          <Detail
+            key={drawer.id}
+            step={(delta) => {
+              const a = rows.indexOf(drawer);
+              if (a >= 0) open(rows[(a + delta + rows.length) % rows.length]);
+            }}
+            row={drawer}
+            bookmark={paper.note(drawer)}
+            lab={L}
+            close={() => D(null)}
+            act={act}
+            busy={busy}
+            message={message}
+          />
+        )}
+      </div>
     </>
   );
 }
 
 function Detail({
+  step,
   row: r,
+  bookmark,
   lab: L,
   close,
   act,
@@ -1258,15 +1454,33 @@ function Detail({
   message,
 }: {
   row: Row;
+  step: (delta: number) => void;
+  bookmark: React.ReactNode;
   lab: Lab;
   close: () => void;
   act: (a: string, p: object) => void;
   busy: boolean;
   message: string;
 }) {
-  const [qty, N] = useState(r.q),
-    [note, T] = useState("");
-  const archived = !r.bars;
+  const [focus, setFocus] = useState(false);
+  const archived = !!r.savedDate || !r.bars;
+  useEffect(() => {
+    const keys = (e: KeyboardEvent) => {
+      if (
+        archived ||
+        !e.altKey ||
+        e.target instanceof HTMLInputElement ||
+        e.target instanceof HTMLTextAreaElement
+      )
+        return;
+      if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+        e.preventDefault();
+        step(e.key === "ArrowDown" ? 1 : -1);
+      }
+    };
+    window.addEventListener("keydown", keys);
+    return () => window.removeEventListener("keydown", keys);
+  }, [archived, step]);
   useEffect(() => {
     const prev = document.body.style.overflow;
     document.body.style.overflow = "hidden";
@@ -1274,14 +1488,10 @@ function Detail({
       document.body.style.overflow = prev;
     };
   }, []);
-  const fee = (x: number) => 1000 + Math.ceil((x * 18) / 10000);
-  const calc = (exit: number) =>
-    qty * (exit - r.p) - fee(qty * exit) - fee(qty * r.p);
-  const valid = Number.isInteger(qty) && qty > 0 && qty <= r.q;
   return (
     <div className="overlay" onClick={close}>
       <div
-        className="drawer"
+        className={focus ? "drawer focus" : "drawer"}
         role="dialog"
         aria-modal="true"
         aria-label="Assessment"
@@ -1290,47 +1500,43 @@ function Detail({
         <div className="line top">
           <small>
             {archived ? "Archived assessment" : "Research note"} ·{" "}
-            {date(L.dates[r.asof])} · Mock data
+            {date(r.savedDate ?? L.dates[r.asof])} · Mock data
           </small>
+          <button onClick={() => setFocus(!focus)}>
+            {focus ? "Full view" : "Focus"}
+          </button>
+          {!archived && (
+            <button
+              onClick={() =>
+                document.getElementById("decision")?.scrollIntoView()
+              }
+            >
+              Decision
+            </button>
+          )}
+          {!archived && bookmark}
           <button autoFocus aria-label="Close" onClick={close}>
             <Icon n={11} />
           </button>
         </div>
-        <div className="line">
-          <h1>{r.symbol}</h1>
-          {tag(r.verdict)}
-        </div>
-        <p>
-          {r.name} · {r.sector} · {r.kind}
-        </p>
+        {!archived && !focus && (
+          <div className="line turn">
+            <button onClick={() => step(-1)} title="Alt + Up">
+              ← Previous
+            </button>
+            <button onClick={() => window.print()}>Print / PDF</button>
+            <button onClick={() => step(1)} title="Alt + Down">
+              Next article →
+            </button>
+          </div>
+        )}
+        <Feature r={r} l={L} act={act} archived={archived} busy={busy} />
         {!archived && (
           <Plot
             price
             values={r.bars.map((b) => b[3])}
             dates={L.dates.slice(-30)}
           />
-        )}
-        <h2>The investment case</h2>
-        <p>{r.thesis}</p>
-        <p>{r.paths.join(" · ") || "No positive discovery signal"}</p>
-        <Stats
-          pairs={[
-            ["Close", cash(r.p)],
-            ["5 sessions", change(r.r)],
-            ["Volume vs mean", r.volume + "×"],
-          ]}
-        />
-        <h2>Evidence</h2>
-        <strong>{r.event}</strong>
-        <p>
-          Company report · {date(r.eventDate)} · {r.symbol} / {r.eventDate}
-        </p>
-        {r.kind === "Equity" && (
-          <p>
-            Simulated sales growth {pc(r.sales)} · Operating margin{" "}
-            {pc(r.margin)}. The event and price action may reflect the same
-            information.
-          </p>
         )}
         {r.signals && (
           <details>
@@ -1354,14 +1560,12 @@ function Detail({
             ))}
           </details>
         )}
-        {!archived && <LocalReview lab={L} row={r} />}
-        <h2>The counterargument</h2>
-        <p>
-          {r.against}{" "}
-          {r.q
-            ? "Only a paper test is justified. The link between the observed pattern and future returns remains unverified."
-            : "The current checks do not justify a new position."}
-        </p>
+        {!archived &&
+          (demo ? (
+            <p>Local AI is available in the desktop installation only.</p>
+          ) : (
+            <LocalReview lab={L} row={r} />
+          ))}
         {r.issues.length > 0 && (
           <div className="notice">{r.issues.join(" · ")}</div>
         )}
@@ -1443,62 +1647,7 @@ function Detail({
             </p>
           </>
         ) : (
-          <article>
-            <h2>From the desk</h2>
-            {r.q > 0 && (
-              <label>
-                Paper quantity
-                <input
-                  type="number"
-                  min="1"
-                  max={r.q}
-                  value={qty || ""}
-                  onChange={(e) => N(Number(e.target.value))}
-                />
-              </label>
-            )}
-            {valid && (
-              <p>
-                {cash(qty * r.p + fee(qty * r.p))} required ·{" "}
-                {cash(-calc(r.stress))} stressed loss
-              </p>
-            )}
-            <label>
-              Reasoning
-              <textarea
-                value={note}
-                onChange={(e) => T(e.target.value)}
-                placeholder="What would change your mind?"
-                maxLength={600}
-              />
-            </label>
-            <div className="actions">
-              {r.q > 0 && (
-                <button
-                  className="dark"
-                  disabled={busy || !valid}
-                  onClick={() =>
-                    act("open", { symbol: r.symbol, q: qty, note })
-                  }
-                >
-                  Open paper position
-                </button>
-              )}
-              <button
-                disabled={busy || !note.trim()}
-                onClick={() => act("note", { symbol: r.symbol, note })}
-              >
-                Save note
-              </button>
-              <button
-                disabled={busy || !note.trim()}
-                onClick={() => act("skip", { symbol: r.symbol, note })}
-              >
-                Pass
-              </button>
-            </div>
-            {message && <p role="alert">{message}</p>}
-          </article>
+          <Decision l={L} r={r} act={act} busy={busy} message={message} />
         )}
       </div>
     </div>

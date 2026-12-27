@@ -19,6 +19,7 @@ import uvicorn
 import run_phase1 as runner
 import simulation as sim
 import backtest
+import decisions
 import local_review
 
 ROOT = Path.home() / ".golden-egg"
@@ -36,6 +37,9 @@ CREATE TABLE IF NOT EXISTS lab.log(
 CREATE TABLE IF NOT EXISTS lab.archive(
  id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY, recorded timestamptz DEFAULT clock_timestamp(),
  revision bigint REFERENCES lab.log, payload jsonb NOT NULL);
+CREATE TABLE IF NOT EXISTS lab.editions(
+ revision bigint REFERENCES lab.log, edition integer NOT NULL,
+ payload jsonb NOT NULL, PRIMARY KEY(revision,edition));
 CREATE TABLE IF NOT EXISTS lab.experiments(
  id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY, recorded timestamptz DEFAULT clock_timestamp(),
  revision bigint REFERENCES lab.log, kind text NOT NULL, payload jsonb NOT NULL);
@@ -56,6 +60,8 @@ class Action(BaseModel):
     q: StrictInt = 0
     note: str = Field(default="", max_length=600)
     mode: str = ""
+    method: str = Field(default="", max_length=30)
+    quote: str = Field(default="", max_length=600)
     limits: dict[str, StrictInt] | None = None
 
 
@@ -84,7 +90,9 @@ def current(db):
             mode = e["mode"]
         elif e["type"] == "Next":
             t = e["t"]
-        elif e["type"] in ("Open", "Close", "Reduce", "Note", "Skip"):
+        elif e["type"] in decisions.EVENTS:
+            if e["type"] == "Accept":
+                e["acceptedAt"] = rev
             events.append(e)
     return t, events, limits, mode, items[-1][0] if items else 0
 
@@ -126,63 +134,10 @@ def apply(db, cmd):
     if cmd.action == "restart":
         begin(db)
         return
-    if cmd.action == "settings":
-        values = cmd.limits
-        if (
-            cmd.mode not in ("Normal", "Stale", "Incomplete", "Suspended")
-            or not values
-            or values.keys() != sim.DEFAULT.keys()
-            or any(x < 1 or x > sim.CAPITAL // 100 for x in values.values())
-        ):
-            raise ValueError(
-                "Enter positive whole-rupee limits within the starting balance."
-            )
-        log(db, dict(type="Settings", mode=cmd.mode, limits=values, t=t))
-    elif cmd.action == "advance":
-        if t >= sim.LIMIT:
-            raise ValueError("End of the simulation. Start a fresh run.")
-        if mode in ("Stale", "Incomplete"):
-            raise ValueError("Restore data coverage first.")
-        for h in sim.portfolio(t, events)["positions"]:
-            exit_event = sim.exit_check(h, t + 1)
-            if exit_event:
-                log(db, exit_event)
-        log(db, dict(type="Next", t=t + 1))
-    else:
-        if cmd.symbol not in sim.META:
-            raise ValueError("Select a simulation instrument.")
-        rows, book, *_ = sim.review(t, events, limits, mode)
-        row = next(r for r in rows if r["symbol"] == cmd.symbol)
-        note = cmd.note.strip()
-        if cmd.action == "open":
-            item = sim.enter(row, cmd.q, t, note)
-        elif cmd.action in ("close", "reduce"):
-            h = next((h for h in book["positions"] if h["symbol"] == cmd.symbol), None)
-            if not h or mode in ("Incomplete", "Stale"):
-                raise ValueError(
-                    "A current simulated quote and open position are required."
-                )
-            item = (
-                sim.reduce_position(h, t, cmd.q, note)
-                if cmd.action == "reduce"
-                else sim.close(h, t, row["p"], "Manual paper exit", note)
-            )
-        elif cmd.action in ("note", "skip"):
-            if not note:
-                raise ValueError("Enter your reasoning first.")
-            item = dict(
-                type=cmd.action.title(),
-                t=t,
-                symbol=cmd.symbol,
-                note=note,
-                decision=row["id"],
-                snapshot=row,
-            )
-        else:
-            raise ValueError("Unsupported action")
-        log(db, {**item, "sourceRevision": rev})
-        if cmd.action in ("note", "skip"):
-            return
+    for item in decisions.transition(t, events, limits, mode, rev, cmd):
+        log(db, item)
+    if cmd.action in decisions.MEMOS:
+        return
     archive(db)
 
 
@@ -210,6 +165,41 @@ async def local(request: Request, call_next):
     return response
 
 
+class Edition(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    revision: StrictInt
+    edition: StrictInt = Field(ge=0, le=3)
+    title: str = Field(max_length=300)
+    body: str = Field(max_length=50000)
+    picture: str = Field(max_length=50)
+
+
+@app.post("/api/editions")
+def publish(item: Edition):
+    with mutex, app.state.db.transaction():
+        db = app.state.db
+        t, _, _, _, rev = current(db)
+        if item.revision != rev:
+            raise HTTPException(409, "Edition changed. Refresh before saving.")
+        db.execute(
+            """INSERT INTO lab.editions VALUES (%s,%s,%s)
+                       ON CONFLICT DO NOTHING""",
+            (rev, item.edition, Jsonb({**item.model_dump(), "date": sim.DATES[t]})),
+        )
+        return {"recorded": True}
+
+
+@app.get("/api/editions")
+def editions():
+    with mutex, app.state.db.transaction():
+        return [
+            p
+            for p, in app.state.db.execute(
+                "SELECT payload FROM lab.editions ORDER BY revision DESC,edition"
+            )
+        ]
+
+
 @app.get("/api/lab")
 def lab():
     with mutex, app.state.db.transaction():
@@ -219,6 +209,7 @@ def lab():
 class Experiment(BaseModel):
     model_config = ConfigDict(extra="forbid")
     revision: StrictInt
+    question: str = Field(default="", max_length=240)
     slippage: StrictInt = Field(default=0, ge=0, le=100)
 
 
@@ -238,6 +229,7 @@ def save_report(revision, kind, report):
         "methods.py",
         "backtest.py",
         "local_review.py",
+        "decisions.py",
     ):
         code.update(Path(__file__).with_name(filename).read_bytes())
     payload = {**report, "revision": revision, "code": code.hexdigest()}
@@ -288,16 +280,21 @@ def experiment(request: Experiment):
 
 @app.post("/api/review/{symbol}")
 def analyst(symbol: str, request: Experiment):
-    t, _, _, mode = snapshot(request.revision)
+    t, events, limits, mode = snapshot(request.revision)
     if mode in ("Incomplete", "Stale"):
         raise HTTPException(
             409, "Restore simulated evidence before requesting interpretation."
         )
-    row = next((r for r in sim.scan(t)[0] if r["symbol"] == symbol), None)
+    row = next(
+        (r for r in sim.review(t, events, limits, mode)[0] if r["symbol"] == symbol),
+        None,
+    )
     if not row:
         raise HTTPException(404, "Unknown simulated instrument.")
     try:
-        return save_report(request.revision, "ai", local_review.review(row))
+        return save_report(
+            request.revision, "ai", local_review.review(row, request.question)
+        )
     except (OSError, ValueError, subprocess.SubprocessError):
         raise HTTPException(
             503, "Local inference unavailable. Review the evidence manually."

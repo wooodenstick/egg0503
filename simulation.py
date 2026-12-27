@@ -300,6 +300,14 @@ def portfolio(t, events, first=FIRST):
         if e["type"] == "Open":
             cash -= e["debit"]
             positions[e["symbol"]] = e
+        elif e["type"] == "Revise":
+            h = positions[e["symbol"]]
+            positions[e["symbol"]] = {
+                **h,
+                "stop": e["stop"],
+                "stress": e["stress"],
+                "revised": e["t"],
+            }
         elif e["type"] == "Reduce":
             cash += e["credit"]
             realised += e["pnl"]
@@ -396,7 +404,20 @@ def proposal(row, limits, book, mode):
 def review(t, events, limits, mode):
     rows, market, sectors = scan(t)
     book = portfolio(t, events)
-    return [proposal(x, limits, book, mode) for x in rows], book, market, sectors
+    status = {e["method"]: e["type"] for e in events if "method" in e}
+    paused = {k for k, v in status.items() if v != "Approve"}
+    reviewed = []
+    for original in rows:
+        x = {**original, "issues": list(original["issues"])}
+        if paused.intersection(x["signals"]):
+            x["signals"] = [k for k in x["signals"] if k not in paused]
+            x["paths"] = [m[1] for m in methods.RULES if m[0] in x["signals"]]
+            if not x["signals"] or (
+                x["age"] > 5 and x["kind"] != "ETF" and "volume" not in x["signals"]
+            ):
+                x["issues"].append("Required method suspended")
+        reviewed.append(proposal(x, limits, book, mode))
+    return reviewed, book, market, sectors
 
 
 def enter(row, q, t, note):

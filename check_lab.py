@@ -26,13 +26,76 @@ def browser():
             page.locator("nav button").nth(i).click()
 
         visible("Daily briefing")
+        page.evaluate("document.fonts.ready")
+        if os.getenv("EGG_PREVIEW") == "1":
+            page.screenshot(path="preview.png")
+        assert page.evaluate("document.fonts.check('500 30px HaasDisplay')")
+        for width in [1360, 768, 360]:
+            page.set_viewport_size({"width": width, "height": 860})
+            for edition in ["Morning", "Midday", "Weekend", "Closing"]:
+                button(edition)
+                assert page.evaluate(
+                    "document.documentElement.scrollWidth<=innerWidth"
+                ), (edition, width)
+                if edition != "Closing":
+                    assert page.locator(".tape>div").count() == 9
+        page.set_viewport_size({"width": 1300, "height": 900})
+        page.locator(".byline .bookmark").click()
+        button("Type Aa")
+        page.get_by_label("More line spacing").check()
+        page.get_by_label("Text size").select_option("1.15")
+        page.reload()
+        visible("Daily briefing")
+        page.locator(".publication.spaced").wait_for()
+        button("Type Aa")
+        button("Reset")
+        button("Reading list (1)")
+        page.locator(".savedrow button").first.click()
+        button("Close story ×")
+        button("Remove")
+        button("Dismiss ×")
+        button("Contents")
+        page.locator(".index button").nth(2).click()
         page.locator(".brief button").click()
+        page.locator(".drawer .bookmark").click()
+        button("Close")
+        button("Reading list (1)")
+        page.locator(".savedrow button").first.click()
+        visible("Original record")
+        assert not page.locator(".drawer textarea").count()
+        button("Close")
+        button("Remove")
+        button("Dismiss ×")
+        page.locator(".brief button").click()
+        page.set_viewport_size({"width": 360, "height": 800})
+        assert page.locator(".overlay").evaluate("e=>e.scrollWidth<=e.clientWidth")
+        button("Focus")
+        button("Full view")
+        page.set_viewport_size({"width": 1300, "height": 900})
+        page.locator(".marginal").first.click()
+        page.get_by_label("Personal annotation").fill("Check peer group")
+        button("Save highlight")
+        page.locator("mark").first.wait_for()
+        page.keyboard.press("Alt+ArrowDown")
+        page.locator(".turn button").first.click()
+        page.locator("mark").first.wait_for()
+        for action, confirmation in [
+            ("Defer", "Deferred for review in Journal."),
+            ("Reject", "Rejection recorded."),
+            ("Investigate further", "Research question added to Journal."),
+        ]:
+            page.locator("textarea").fill("Independent test")
+            button(action)
+            visible(confirmation)
+            page.locator(".brief button").click()
         if os.getenv("EGG_TEST_AI") == "1":
             button("Prioritise an objection")
             page.get_by_text("selected for review", exact=False).first.wait_for(
                 timeout=55000
             )
         page.locator("textarea").fill("recheck after the report")
+        button("Accept plan")
+        visible("Plan accepted. No paper position opened.")
         button("Open paper position")
         visible("Paper position recorded.")
         page.reload()
@@ -48,7 +111,12 @@ def browser():
         visible("Paper exit recorded.")
         nav(6)
         visible("recheck after the report")
+        page.get_by_text("Trade retrospectives", exact=True).click()
+        page.get_by_text("The editor’s weekly letter", exact=True).click()
+        page.get_by_text("Monthly performance review", exact=True).click()
         nav(7)
+        page.get_by_label("Past editions").select_option(index=1)
+        page.locator(".reprint").wait_for()
         page.locator(".archive").first.click()
         visible("Original record")
         page.keyboard.press("Escape")

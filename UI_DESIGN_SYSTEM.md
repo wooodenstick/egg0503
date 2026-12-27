@@ -2,7 +2,7 @@
 
 The running edition opens with a dated masthead, section index and lead article. Use the current session to write the headline. State the time frame for each figure, distinguish paper results from observations and give missing evidence priority. Caption illustrative imagery and keep it separate from company evidence.
 
-Use Neue Haas Grotesk Display for headlines and large figures, Text for reading and controls. Keep tracking tight enough for compact headlines while preserving space between letters. Use ink on white, fine rules, tabular figures, explicit signs and written risk states. Avoid shadows, gradients, coloured signals and floating cards. Stack the columns on small screens and keep the section index accessible via Sections.
+Use Neue Haas Grotesk Display for headlines and large figures and Text for paragraphs, notes and controls. The Type menu adjusts size and spacing. Compose the front page across twelve tracks with a five-column lead and seven-column illustration, reversing the order for Weekend. Keep tracking tight enough for compact headlines while preserving space between letters. Use ink on white, fine rules, tabular figures, explicit signs and written risk states. Avoid shadows, gradients, coloured signals and floating cards. Stack the columns on small screens and keep the section index accessible via Sections.
 
 The supplied trial fonts are for personal use. Keep this edition local. The earlier design/briefing.html is a historical prototype.
 

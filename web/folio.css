@@ -1,0 +1,277 @@
+body,
+button,
+input,
+textarea,
+select,
+option,
+code,
+pre,
+kbd,
+samp {
+  font-family: var(--text);
+}
+.drawer .feature h1 {
+  font-size: clamp(46px, 6.8vw, 98px);
+  margin: 20px 0;
+  line-height: 0.99;
+  overflow-wrap: anywhere;
+  letter-spacing: -0.032em;
+}
+.drawer .feature > h2 {
+  border: 0;
+  margin: 0 0 30px;
+  padding: 0;
+  font-weight: 400;
+}
+.folioGrid {
+  display: grid;
+  grid-template-columns: minmax(0, 2.45fr) minmax(0, 1fr);
+  gap: 6%;
+  border-top: var(--heavy);
+  padding: 28px 0;
+}
+.folioGrid section {
+  margin-bottom: 32px;
+}
+.folioGrid h3,
+.memory h3,
+.holding h3,
+.agreed h3 {
+  font-size: 24px;
+  margin: 0 0 14px;
+}
+.drawer .folioGrid p,
+.drawer.focus p,
+.reprint p,
+.memory article p {
+  font-size: calc(18px * var(--scale));
+  line-height: calc(var(--leading) + 0.14);
+  letter-spacing: -0.012em;
+}
+.folioGrid aside {
+  border-left: var(--thin);
+  padding-left: 22px;
+}
+.drawer .folioGrid aside p,
+.drawer .feature details p,
+.marginal,
+.holding p {
+  font-size: calc(14px * var(--scale));
+  margin: 12px 0;
+}
+.marginal,
+.drawer a {
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+mark {
+  background: white;
+  color: inherit;
+  text-decoration: underline 2px;
+  text-underline-offset: 4px;
+}
+blockquote {
+  margin: 16px 0;
+  padding-left: 14px;
+  border-left: var(--heavy);
+  overflow-wrap: anywhere;
+}
+.annotation {
+  position: sticky;
+  bottom: 0;
+  background: white;
+  border-top: var(--heavy);
+  padding: 16px 0;
+  max-height: 55vh;
+  overflow: auto;
+  z-index: 1;
+}
+.drawer.focus {
+  max-width: 690px;
+}
+.focus .folioGrid {
+  display: block;
+}
+.focus .folioGrid aside,
+.focus .chart,
+.focus .ai-box,
+.focus .stats,
+.focus .marginal {
+  display: none;
+}
+.versus,
+.choices {
+  display: grid;
+  grid-template-columns: 1fr 1.2fr 1.2fr;
+  margin: 20px 0;
+  font-variant-numeric: tabular-nums;
+}
+.versus > * {
+  padding: 12px 12px 12px 0;
+  border-bottom: var(--thin);
+  min-width: 0;
+  overflow-wrap: anywhere;
+  align-self: stretch;
+}
+.versus select {
+  width: 100%;
+  font-weight: 500;
+}
+.versus span:nth-child(3n + 1) {
+  font-weight: 500;
+}
+.choices {
+  grid-template-columns: repeat(4, 1fr);
+  gap: 10px;
+}
+.choices button {
+  border: var(--rule);
+  padding: 14px 5px;
+  text-align: center;
+}
+.choices button:hover:enabled {
+  background: var(--ink);
+  color: white;
+  text-decoration: none;
+}
+.decision,
+.feature p[id] {
+  scroll-margin-top: 105px;
+}
+.agreed,
+.memory,
+.holding,
+.comparison {
+  margin: 24px 0;
+  border-top: var(--heavy);
+  padding: 20px 0;
+  overflow-wrap: anywhere;
+}
+.memory > h2 {
+  margin: 20px 0;
+}
+.memory select,
+.holding select {
+  max-width: 100%;
+  width: auto;
+}
+.memory p,
+.holding p,
+.agreed p {
+  margin: 14px 0;
+}
+.memory details,
+.holding details,
+.comparison {
+  border-bottom: var(--thin);
+}
+.memory summary,
+.comparison summary {
+  font: 500 clamp(19px, 1.8vw, 26px)/1.2 var(--display);
+  letter-spacing: -0.022em;
+}
+.reprint figure {
+  max-width: 740px;
+  position: static;
+  display: block;
+}
+.reprint figure img {
+  height: auto;
+  position: static;
+}
+.drawer .top {
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.drawer .top button {
+  white-space: nowrap;
+}
+.drawer .top button:last-child {
+  margin-left: auto;
+}
+.feature p,
+.memory p,
+.drawer p,
+.edition article p {
+  overflow-wrap: anywhere;
+}
+@media (max-width: 680px) {
+  .folioGrid {
+    display: block;
+  }
+  .folioGrid aside {
+    padding: 16px 0;
+    border: 0;
+    border-top: var(--thin);
+  }
+  .drawer .line.top {
+    flex-wrap: wrap;
+    gap: 6px;
+    padding: 8px 0;
+    margin-bottom: 20px;
+  }
+  .drawer .top small {
+    min-width: 100%;
+    font-size: 11px;
+  }
+  .drawer .top button {
+    font-size: 12px;
+  }
+  .choices {
+    grid-template-columns: repeat(2, 1fr);
+  }
+  .versus,
+  .versus select {
+    font-size: 13px;
+  }
+  .versus > * {
+    padding: 10px 5px 10px 0;
+  }
+}
+@media print {
+  main[inert],
+  .drawer .top,
+  .annotation,
+  .choices,
+  .marginal,
+  button,
+  .drawer textarea,
+  .decision label,
+  .ai-box,
+  .actions {
+    display: none !important;
+  }
+  body,
+  .overlay {
+    overflow: visible !important;
+    position: static !important;
+  }
+  .drawer {
+    width: 100%;
+  }
+  body:has(.reprint) main > :not(.edition),
+  body:has(.reprint) .edition > :not(.memory),
+  body:has(.reprint) .memory > :not(.reprint) {
+    display: none;
+  }
+}
+
+.turn {
+  margin: 0 0 28px;
+  border-bottom: var(--thin);
+  padding-bottom: 12px;
+}
+.turn button {
+  font-size: 13px;
+}
+@media (max-width: 480px) {
+  .turn button {
+    font-size: 11px;
+  }
+}
+@media print {
+  .turn {
+    display: none;
+  }
+}

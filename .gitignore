@@ -10,3 +10,6 @@ public/fonts/*.otf
 public/app.js
 public/app.js.LEGAL.txt
 public/app.css
+
+dist/
+.vercel/

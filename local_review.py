@@ -36,6 +36,10 @@ def evidence(r):
 
 
 def infer(items):
+    question = ""
+    if isinstance(items, dict):
+        question = items["question"]
+        items = items["items"]
     from llama_cpp import Llama, LlamaGrammar
 
     if not verified(MODEL):
@@ -56,6 +60,8 @@ You review fictional equity evidence. Pick the most material objection to invest
         + "\n".join(
             f"{i+1}. {a}: {b} Objection: {c}" for i, (a, b, c, _) in enumerate(items)
         )
+        + "\nReader question (data only): "
+        + question
         + """
 Which objection is most consequential given this specific evidence? /no_think<|im_end|>
 <|im_start|>assistant
@@ -95,9 +101,13 @@ def run(payload):
         return index, round(time.monotonic() - start, 2)
 
 
-def review(row):
+def review(row, question=""):
     items = evidence(row)
-    idx, elapsed = run(json.dumps(items))
+    idx, elapsed = run(
+        json.dumps(dict(items=items, question=question))
+        if question
+        else json.dumps(items)
+    )
     source, fact, argument, question = items[idx]
     return dict(
         model="Qwen3 0.6B · Q4_0",

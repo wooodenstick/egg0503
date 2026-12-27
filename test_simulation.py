@@ -93,6 +93,10 @@ class Engine(unittest.TestCase):
                 s = self.row["symbol"]
                 with self.assertRaises(app.HTTPException):
                     app.apply(db, app.Action(revision=0, action="advance"))
+                with self.assertRaises(ValueError):
+                    op("open", symbol=s, q=1)
+                accepted = op("accept", symbol=s, q=1, note="test paper plan")
+                self.assertFalse(accepted["book"]["positions"])
                 opened = op("open", symbol=s, q=1)
                 self.assertEqual(len(opened["book"]["positions"]), 1)
                 self.assertTrue(opened["archive"][-10]["q"])
@@ -103,7 +107,7 @@ class Engine(unittest.TestCase):
                     op("close", symbol=s)
                 op("settings", mode="Normal", limits=sim.DEFAULT)
                 op("close", symbol=s)
-                self.assertEqual(len(op("note", symbol=s, note="test")["events"]), 3)
+                self.assertEqual(len(op("note", symbol=s, note="test")["events"]), 4)
                 for _ in range(5):
                     last = op("advance")
                 self.assertIn("outcome", last["archive"][-1])
