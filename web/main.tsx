@@ -8,6 +8,7 @@ import "./folio.css";
 import { Research, LocalReview, type Method } from "./Research";
 import React, { useState, useEffect } from "react";
 import { createRoot } from "react-dom/client";
+import { analyse, type AccountRow } from "./portfolio";
 
 type Limits = {
   deployment: number;
@@ -440,11 +441,10 @@ export function FrontPage({ lab }: { lab: Lab }) {
 }
 function Desk({ lab: L, set }: { lab: Lab; set: (v: Lab) => void }) {
   const paper = usePublication(L);
-  const [page, P] = useState(
-      typeof location !== "undefined" && location.hash.startsWith("#kite")
-        ? 9
-        : 0,
-    ),
+  const fromKite =
+    typeof location !== "undefined" && location.hash.startsWith("#kite");
+  const [privateView, showPrivate] = useState(fromKite);
+  const [page, P] = useState(fromKite ? 5 : 0),
     [drawer, D] = useState<Row | null>(null),
     [query, Q] = useState(""),
     [filter, F] = useState("All"),
@@ -459,6 +459,7 @@ function Desk({ lab: L, set }: { lab: Lab; set: (v: Lab) => void }) {
   const sectors = Object.entries(L.sectors).sort((a, b) => b[1] - a[1]);
   const covered = !["Stale", "Incomplete"].includes(mode);
   const go = (n: number) => {
+    showPrivate(false);
     paper.show("");
     paper.read(null);
     P(n);
@@ -791,7 +792,11 @@ function Desk({ lab: L, set }: { lab: Lab; set: (v: Lab) => void }) {
                   </span>
                   <h1>{names[page]}</h1>
                 </div>
-                <p>{intros[page]}</p>
+                <p>
+                  {page === 5 && privateView
+                    ? "Account snapshot from Zerodha. Only you can see this view after signing in."
+                    : intros[page]}
+                </p>
               </div>
             )}
             {filing && <p role="alert">{filing}</p>}
@@ -936,6 +941,23 @@ function Desk({ lab: L, set }: { lab: Lab; set: (v: Lab) => void }) {
               </>
             )}
             {page === 5 && (
+              <div className="toolbar">
+                <button
+                  aria-pressed={!privateView}
+                  onClick={() => showPrivate(false)}
+                >
+                  Paper ledger
+                </button>
+                <button
+                  aria-pressed={privateView}
+                  onClick={() => showPrivate(true)}
+                >
+                  My Zerodha portfolio
+                </button>
+              </div>
+            )}
+            {page === 5 && privateView && <KitePanel token={L.token} />}
+            {page === 5 && !privateView && (
               <>
                 <Stats
                   pairs={[
@@ -1536,14 +1558,7 @@ if (typeof document !== "undefined")
 
 export { api, pc, cash, change, Stats };
 
-type KiteRow = {
-  symbol: string;
-  venue: string;
-  product: string;
-  quantity: number;
-  average: number;
-  pending?: number;
-};
+type KiteRow = AccountRow;
 type Snapshot = {
   asOf: string;
   holdings: KiteRow[];
@@ -1605,6 +1620,7 @@ function KitePanel({ token }: { token: string }) {
       {snapshot ? (
         <>
           <p>Snapshot taken {snapshot.asOf}. Session lasts up to 30 minutes.</p>
+          <PortfolioRead snapshot={snapshot} />
           {table("Holdings", snapshot.holdings)}
           {table("Open net positions", snapshot.positions)}
           <button
@@ -1707,5 +1723,109 @@ function KitePanel({ token }: { token: string }) {
         </form>
       )}
     </article>
+  );
+}
+
+function PortfolioRead({ snapshot }: { snapshot: Snapshot }) {
+  const [move, setMove] = useState(-10);
+  const { total, ranked, pending, overlaps, short, long, issue } = analyse(
+    snapshot.holdings,
+    snapshot.positions,
+  );
+  const first = ranked[0];
+  return (
+    <section className="cost-review">
+      <span className="eyebrow">01 / Ownership</span>
+      {total ? (
+        <>
+          <h2>
+            {ranked.length === 1
+              ? "One holding accounts for all reported cost."
+              : first.symbol +
+                " accounts for " +
+                ((100 * first.cost) / total).toFixed(1) +
+                "% of reported cost."}
+          </h2>
+          <Stats
+            pairs={[
+              ["Holdings at cost", cash(total)],
+              ["Largest holding", first.symbol],
+              ["Open long / short", long + " / " + short],
+            ]}
+          />
+          <p>
+            Each weight uses quantity × average acquisition price. Cash, pending
+            deliveries and open positions are excluded. A single fund can hold
+            many underlying securities.
+          </p>
+          {ranked.map((r) => (
+            <div className="cost-line" key={r.id}>
+              <span>
+                {r.symbol} · {r.venue}
+              </span>
+              <span>{cash(r.cost)}</span>
+              <strong>{((r.cost * 100) / total).toFixed(1)}%</strong>
+              <div aria-hidden="true">
+                <i style={{ width: (r.cost * 100) / total + "%" }} />
+              </div>
+            </div>
+          ))}
+          <div className="cost-case">
+            <span className="eyebrow">02 / What if</span>
+            <h3>
+              {first.symbol} at{" "}
+              {move === 0
+                ? "average cost"
+                : Math.abs(move) +
+                  "% " +
+                  (move < 0 ? "below" : "above") +
+                  " average cost"}
+            </h3>
+            <label>
+              Price change from cost · {move > 0 ? "+" : ""}
+              {move}%
+              <input
+                type="range"
+                min="-50"
+                max="50"
+                step="1"
+                value={move}
+                onChange={(e) => setMove(Number(e.target.value))}
+              />
+            </label>
+            <p aria-live="polite">
+              At {cash(Math.round(first.average * (100 + move)))} per unit, the
+              difference from cost would be{" "}
+              <strong>{cash(Math.round((first.cost * move) / 100))}</strong>, or{" "}
+              {((first.cost * move) / total).toFixed(2)}% of all reported
+              holding cost.
+            </p>
+            <small>
+              Illustration only. All other holdings stay at cost. No live
+              prices, fees or taxes are included.
+            </small>
+          </div>
+        </>
+      ) : (
+        <p>
+          {issue
+            ? "Cost analysis paused. Check duplicate rows, quantities and average prices against Kite."
+            : "No positive holding quantities available for cost analysis."}
+        </p>
+      )}
+      <div className="cost-case">
+        <h3>Snapshot checks</h3>
+        <p>
+          {snapshot.holdings.length} holding rows · {pending} with pending
+          delivery · {overlaps} with a matching open position symbol.
+        </p>
+        <p>
+          Holdings and net positions are counted separately to avoid double
+          counting.{" "}
+          {overlaps > 0 &&
+            "Check matching symbols against Kite before interpreting exposure."}
+        </p>
+      </div>
+    </section>
   );
 }

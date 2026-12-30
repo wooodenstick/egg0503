@@ -1062,3 +1062,12 @@ article,
   }
 }
 @media print { .kite-private { display: none !important; } }
+.cost-review {margin:32px 0;overflow-wrap:anywhere}
+.cost-review h2,.cost-case h3 {margin:12px 0 16px;max-width:30ch}
+.cost-review .stats strong {font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.cost-line {display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:baseline;gap:10px;font-variant-numeric:tabular-nums;margin:22px 0}
+.cost-line div {grid-column:1/-1;border-bottom:var(--thin)}
+.cost-line i {display:block;height:4px;background:var(--ink)}
+.cost-case {border-top:var(--rule);padding:18px 0;margin-top:28px}
+.cost-case input[type=range] {width:100%;display:block;accent-color:var(--ink);padding:0;cursor:pointer}
+.toolbar button[aria-pressed=true] {text-decoration:underline;text-underline-offset:4px}
