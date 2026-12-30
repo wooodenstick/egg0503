@@ -1,21 +1,6 @@
-# Phase 1 provider review
+# Data sources
 
-Scope is a single Indian user's private research on NSE and BSE cash listings, ETFs, indices, exchange sessions and corporate actions. Findings reflect published provider terms reviewed during this build. They are conditional on the account and agreement actually used. Pricing, data quality and permission are separate checks. No claim of exhaustive global coverage or legal clearance.
-
-## Recommended route
-
-[Upstox API usage policy](https://upstox.com/developer/api-documentation/api-usage-policy/) expressly allows account holders to retrieve market data, retain raw and normalised data locally long term and privately backtest, research and paper trade. It says no separate exchange licence is required for that private use. No sharing, resale, public dashboards or third-party access. Keep payloads off OneDrive, Git, external models and logs. Recheck before changing use or deploying remotely.
-
-[Analytics Token](https://upstox.com/developer/api-documentation/analytics-token/) is a free, read-only, one-year credential with market data access. Account costs and individual eligibility are separate. [Standard limits](https://upstox.com/developer/api-documentation/rate-limiting/) include 50/s, 500/min and 2,000/30 min per user per API. Use a single sequential pilot, no parallel jobs. Stop on rate errors. No credentials in chat.
-
-| Input | Coverage and constraints |
-|---|---|
-| [JSON instruments](https://upstox.com/developer/api-documentation/instruments/) | Beginning-of-day files by exchange. Retain provider keys and ISIN with the receipt. Current membership cannot reconstruct a historical universe. Exchange tokens may be reused. |
-| [Historical V3](https://upstox.com/developer/api-documentation/v3/get-historical-candle-data/) | Daily requests span up to a decade, documented availability starting in 2000. Individual coverage, adjustments, delistings and revisions need direct testing. Candle timestamps mark starts. |
-| [Timings](https://upstox.com/developer/api-documentation/get-market-timings/) and [holidays](https://upstox.com/developer/api-documentation/get-market-holidays/) | Cross-check exchange and date. Preserve exceptional sessions. Unknown days cannot be inferred from weekdays. |
-| [Corporate actions](https://upstox.com/developer/api-documentation/get-corporate-actions/) | ISIN events include dates, ratios and amounts. Stage for review. Verify adjustment basis against known actions before constructing adjusted returns. |
-
-[Company profiles](https://upstox.com/developer/api-documentation/get-company-profile/) expose current sector by ISIN. The optional profile query preserves that receipt separately. No source for historical sector membership has been validated.
+[Kite Personal](PHASE1.md) is the only active provider. All alternatives below are inactive.
 
 ## Alternatives screened
 

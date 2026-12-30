@@ -1,0 +1,191 @@
+import {
+  createCipheriv,
+  createDecipheriv,
+  randomBytes,
+  createHash,
+  hkdfSync,
+} from "node:crypto";
+const origin = "https://egg0503.vercel.app";
+const name = "__Host-egg";
+const now = () => Math.floor(Date.now() / 1000);
+function seal(data, key) {
+  const iv = randomBytes(12),
+    cipher = createCipheriv("aes-256-gcm", key, iv);
+  return Buffer.concat([
+    iv,
+    cipher.update(JSON.stringify(data)),
+    cipher.final(),
+    cipher.getAuthTag(),
+  ]).toString("base64url");
+}
+function open(header, key) {
+  try {
+    const value = header
+      ?.split(/;\s*/)
+      .find((x) => x.startsWith(name + "="))
+      ?.slice(name.length + 1);
+    const raw = Buffer.from(value, "base64url"),
+      cipher = createDecipheriv("aes-256-gcm", key, raw.subarray(0, 12));
+    cipher.setAuthTag(raw.subarray(-16));
+    const data = JSON.parse(
+      Buffer.concat([cipher.update(raw.subarray(12, -16)), cipher.final()]),
+    );
+    if (data.exp > now()) return data;
+  } catch {}
+  return {};
+}
+async function broker(path, options) {
+  const r = await fetch("https://api.kite.trade" + path, {
+    ...options,
+    headers: { "X-Kite-Version": "3", ...options.headers },
+    redirect: "error",
+    signal: AbortSignal.timeout(10000),
+  });
+  if (!r.ok) throw Error();
+  const reply = await r.json();
+  if (reply.status !== "success") throw Error();
+  return reply.data;
+}
+function row(x) {
+  if (
+    ![x.tradingsymbol, x.exchange, x.product].every(
+      (v) => typeof v === "string",
+    ) ||
+    !Number.isInteger(x.quantity) ||
+    !Number.isFinite(x.average_price)
+  )
+    throw Error();
+  return {
+    symbol: x.tradingsymbol,
+    venue: x.exchange,
+    product: x.product,
+    quantity: x.quantity,
+    average: x.average_price,
+  };
+}
+export default async function kite(req, res) {
+  res.setHeader("Cache-Control", "private, no-store, max-age=0");
+  res.setHeader("Referrer-Policy", "no-referrer");
+  res.setHeader("X-Content-Type-Options", "nosniff");
+  const send = (code, data) => res.status(code).json(data);
+  const redirect = (hash) => {
+    res.setHeader("Location", "/#" + hash);
+    res.status(303).end();
+  };
+  const post = req.method === "POST";
+  if (
+    req.headers.host !== new URL(origin).host ||
+    process.env.VERCEL_ENV !== "production"
+  )
+    return send(403, null);
+  if (
+    post &&
+    (req.headers.origin !== origin ||
+      req.headers["content-type"]?.split(";")[0] !== "application/json")
+  )
+    return send(403, null);
+  if (!post && req.method !== "GET") return send(405, null);
+  const env = (k) => process.env[k]?.trim();
+  const api_key = env("KITE_API_KEY"),
+    secret = env("KITE_API_SECRET"),
+    owner = env("KITE_USER_ID")?.toUpperCase();
+  const action = req.body?.action;
+  const cookie = (value, seconds) =>
+    res.setHeader(
+      "Set-Cookie",
+      name +
+        "=" +
+        value +
+        "; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=" +
+        seconds,
+    );
+  if (post && action === "clear") {
+    cookie("", 0);
+    return send(200, null);
+  }
+  if (!api_key || !secret || !owner) {
+    return post
+      ? send(503, { detail: "Private access awaits Zerodha Personal setup." })
+      : redirect("kite-error");
+  }
+  const key = hkdfSync(
+    "sha256",
+    secret,
+    api_key,
+    origin + "/private-session/v1",
+    32,
+  );
+  const session = open(req.headers.cookie, key);
+  if (post && action === "start") {
+    const state = randomBytes(32).toString("hex");
+    cookie(seal({ state, exp: now() + 300 }, key), 300);
+    const args = new URLSearchParams({
+      v: "3",
+      api_key,
+      redirect_params: new URLSearchParams({ state }).toString(),
+    });
+    return send(200, { url: "https://kite.zerodha.com/connect/login?" + args });
+  }
+  if (!post) {
+    const params = new URL(req.url, origin).searchParams;
+    if (!session.state || params.get("state") !== session.state)
+      return redirect("kite-error");
+    cookie("", 0);
+    const code = params.get("request_token");
+    if (!code || params.get("status") !== "success")
+      return redirect("kite-error");
+    try {
+      const checksum = createHash("sha256")
+        .update(api_key + code + secret)
+        .digest("hex");
+      const user = await broker("/session/token", {
+        method: "POST",
+        body: new URLSearchParams({ api_key, request_token: code, checksum }),
+      });
+      if (
+        user.api_key !== api_key ||
+        user.user_id !== owner ||
+        !user.access_token
+      )
+        throw Error();
+      cookie(
+        seal(
+          { owner, api_key, token: user.access_token, exp: now() + 1800 },
+          key,
+        ),
+        1800,
+      );
+      return redirect("kite");
+    } catch {
+      return redirect("kite-error");
+    }
+  }
+  if (action !== "view") return send(400, null);
+  if (!session.token || session.owner !== owner || session.api_key !== api_key)
+    return send(200, null);
+  try {
+    const headers = { Authorization: "token " + api_key + ":" + session.token };
+    const [holdings, positions] = await Promise.all(
+      ["/portfolio/holdings", "/portfolio/positions"].map((path) =>
+        broker(path, { headers }),
+      ),
+    );
+    if (session.exp <= now()) throw Error();
+    return send(200, {
+      holdings: holdings.map((x) => {
+        if (!Number.isInteger(x.t1_quantity)) throw Error();
+        return { ...row(x), pending: x.t1_quantity };
+      }),
+      positions: positions.net.map(row).filter((x) => x.quantity !== 0),
+      asOf:
+        new Date().toLocaleString("en-IN", { timeZone: "Asia/Kolkata" }) +
+        " IST",
+      remaining: session.exp - now(),
+    });
+  } catch {
+    cookie("", 0);
+    return send(502, {
+      detail: "Portfolio unavailable. Sign in to Kite again.",
+    });
+  }
+}

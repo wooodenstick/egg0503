@@ -240,7 +240,7 @@ class Checks(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "incomplete coverage"):
                 history.replay(db, equity["review"], datetime.now(m.IST))
             self.assertEqual(runner.audit(db)["incomplete_days"], 1)
-            import research_inputs, app
+            import research_inputs
 
             def extra(url, token=None):
                 if "news?" in url:
@@ -269,14 +269,16 @@ class Checks(unittest.TestCase):
 
             with patch.object(m, "fetch", side_effect=extra):
                 research_inputs.capture(db, equity, "fixture")
-            staged = app.staged(db)
-            packet = next(
-                x for x in staged["imports"] if x["review"] == equity["review"]
-            )["sources"]
+            packet = dict(
+                db.execute(
+                    "SELECT kind,details FROM egg.supplement WHERE review=%s",
+                    (equity["review"],),
+                ).fetchall()
+            )
             self.assertEqual(packet["news"]["count"], 1)
             self.assertEqual(packet["income"]["facts"][0]["revenue"], "20.25")
             self.assertIsNone(packet["income"]["facts"][0]["profit"])
-            self.assertNotIn("excluded_news_text", str(staged))
+            self.assertNotIn("excluded_news_text", str(packet))
 
         with tempfile.TemporaryDirectory(dir=Path.home()) as tmp, patch.object(
             m, "fetch", side_effect=fake

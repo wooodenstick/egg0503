@@ -29,7 +29,7 @@ def browser():
         page.evaluate("document.fonts.ready")
         if os.getenv("EGG_PREVIEW") == "1":
             page.screenshot(path="preview.png")
-        assert page.evaluate("document.fonts.check('500 30px HaasDisplay')")
+        assert page.evaluate("document.fonts.check('500 30px Inter Tight')")
         for width in [1360, 768, 360]:
             page.set_viewport_size({"width": width, "height": 860})
             for edition in ["Morning", "Midday", "Weekend", "Closing"]:

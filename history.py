@@ -33,7 +33,7 @@ def identity_flags(db, mid, key, exchange, symbol, isin):
         return flags
     previous = db.execute(
         """SELECT DISTINCT l.symbol,l.isin FROM egg.listing l
-         JOIN egg.receipt r ON r.id=l.receipt WHERE l.exchange=%s AND r.provider='upstox'
+         JOIN egg.receipt r ON r.id=l.receipt WHERE l.exchange=%s AND r.provider='fixture'
          AND l.receipt<>%s AND (l.isin=%s OR upper(l.symbol)=upper(%s))""",
         (exchange, mid, isin, symbol),
     ).fetchall()
@@ -104,7 +104,7 @@ def ingest(db, mid, keys, first, last, token, *, with_profile=False):
     for key in keys:
         match = db.execute(
             """SELECT exchange,isin,symbol FROM egg.listing l JOIN egg.receipt r ON r.id=l.receipt
-                WHERE r.provider='upstox' AND receipt=%s AND provider_key=%s""",
+                WHERE r.provider='fixture' AND receipt=%s AND provider_key=%s""",
             (mid, key),
         ).fetchone()
         if not match:

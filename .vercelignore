@@ -1,4 +1,7 @@
 private/
+output/
+kite_personal.py
+*.test.mjs
 .env*
 data/
 public/fonts/

@@ -2,17 +2,14 @@
 
 27 December 2026 · Private research · Phase 1 remains open
 
-**Recommendation.** Keep the read-only Upstox pilot. Build evidence history prospectively once rights and timestamps are verified. Defer historical event performance claims until point-in-time filings and instrument membership are available. A price series alone cannot reconstruct what an investor knew.
+**Recommendation.** Use only Kite Personal for account snapshots. Keep market research simulated.
 
 [Open the interactive morning briefing study](design/briefing.html) to compare a failed search, a complete search without qualifying trades and a candidate awaiting confirmation. The preview has no live data.
 
 ## Decisions that change the design
 
-1. [Upstox news](https://upstox.com/developer/api-documentation/get-news/) has a seven-day window. Preserve permitted provenance going forward. Never treat an older empty search as evidence that no catalyst existed.
-2. [Detailed financial statements](https://upstox.com/developer/api-documentation/get-income-statement/) can be annual under a quarterly summary request. Validate scope, units and frequency per fact. Company data is separate from an original dated exchange filing.
-3. [Global instruments](https://upstox.com/developer/api-documentation/announcements/global-instruments/) and [institutional flows](https://upstox.com/developer/api-documentation/announcements/analytics-apis/) are documented candidates. Their account access, coverage and delivery time remain untested. No complete, free exchange disclosure archive was verified.
-4. Evidence extraction must work with AI disabled. The machine had limited free memory during inspection. Benchmark a small local model only after a baseline and review set exist.
-5. No owner risk amounts, cost schedules, statistical performance or production approvals have been supplied. Keep all opportunities research-only.
+1. Evidence extraction must work with AI disabled. The machine had limited free memory during inspection. Benchmark a small local model only after a baseline and review set exist.
+2. No owner risk amounts, cost schedules, statistical performance or production approvals have been supplied. Keep all opportunities research-only.
 
 ## Review by question
 

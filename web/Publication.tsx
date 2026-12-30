@@ -363,7 +363,13 @@ export function Cover({ sector }: { sector: string }) {
   const [file, caption] = art[sector] || art.Transport;
   return (
     <figure>
-      <img src={"/assets/" + file + ".png"} alt={caption} />
+      <img
+        fetchPriority="high"
+        sizes="(max-width: 680px) 93vw, (max-width: 1000px) 46vw, (max-width: 1660px) 52vw, 860px"
+        srcSet={`/assets/${file}-640.webp 640w, /assets/${file}-960.webp 960w, /assets/${file}.webp 1536w`}
+        src={"/assets/" + file + ".webp"}
+        alt={caption}
+      />
       <figcaption>
         <span>{caption}</span>
         <span>AI illustration</span>

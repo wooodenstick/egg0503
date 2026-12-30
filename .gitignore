@@ -13,3 +13,7 @@ public/app.css
 
 dist/
 .vercel/
+
+public/*.webp
+public/fonts/inter-tight-*
+public/fonts/Inter-Tight-LICENSE.txt

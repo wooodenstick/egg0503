@@ -1,53 +1,23 @@
-"""Single-user read-only pilot. No broker orders or portfolio access."""
+"""Offline market-data validation fixtures. No network transport."""
 
 import gzip
 import hashlib
 import json
 import re
-import time
 from datetime import datetime, timezone
 from decimal import Decimal
 from pathlib import Path
-from urllib.parse import urlencode
-from urllib.request import Request, build_opener, HTTPRedirectHandler
 from zoneinfo import ZoneInfo
 
 IST = ZoneInfo("Asia/Kolkata")
-QUERY = """SELECT DISTINCT ?company ?exchange ?isin ?ticker WHERE {
- VALUES ?exchange { wd:Q638740 wd:Q638398 }
- ?company p:P414 ?listing ; wdt:P946 ?isin .
- ?listing ps:P414 ?exchange ; pq:P249 ?ticker .
- FILTER NOT EXISTS { ?listing pq:P582 ?end }
-} LIMIT 5000"""
-WIKI = "https://query.wikidata.org/sparql?" + urlencode(
-    {"format": "json", "query": QUERY}
-)
-API = "https://api.upstox.com/"
-ASSETS = "https://assets.upstox.com/market-quote/instruments/exchange/"
+WIKI = "fixture://reference"
+API = "fixture://history/"
+ASSETS = "fixture://instruments/"
 LIMIT = 96 * 1024 * 1024
 
 
-class NoRedirect(HTTPRedirectHandler):
-    def redirect_request(self, *args):
-        return None
-
-
 def fetch(url, token=None):
-    headers = {
-        "User-Agent": "GoldenEggPersonalResearch/0.1 (private single-user; Wikidata identity QA)"
-    }
-    if token:
-        if not url.startswith(API):
-            raise ValueError("unsafe token destination")
-        headers["Authorization"] = "Bearer " + token
-        time.sleep(1)
-    with build_opener(NoRedirect()).open(
-        Request(url, headers=headers), timeout=35
-    ) as r:
-        raw = r.read(LIMIT + 1)
-    if len(raw) > LIMIT:
-        raise ValueError("oversize payload")
-    return raw, datetime.now(timezone.utc)
+    raise ValueError("Offline fixtures only")
 
 
 def valid_isin(code):
@@ -167,7 +137,7 @@ def master(db, exchange=None):
         rows = json.loads(body)
     else:
         rows = json.loads(raw)["results"]["bindings"]
-    rid, _ = receipt(db, "upstox" if exchange else "wikidata", url, raw, when)
+    rid, _ = receipt(db, "fixture" if exchange else "wikidata", url, raw, when)
     accepted, issues = {}, []
     for i, row in enumerate(rows):
         if exchange and row.get("segment") not in (
@@ -206,7 +176,7 @@ def request_data(db, path, token):
     body = json.loads(raw, parse_float=Decimal)
     if body["status"] != "success":
         raise ValueError("provider failure")
-    rid, first = receipt(db, "upstox", path, raw, when)
+    rid, first = receipt(db, "fixture", path, raw, when)
     return rid, first, body["data"]
 
 

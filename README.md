@@ -4,7 +4,7 @@
 
 ![Golden Egg mock briefing](preview.png)
 
-The local edition uses personal-use Neue Haas Grotesk trial fonts. The repository omits the trial binaries and falls back to Arial or the system sans-serif. To reproduce the local typography with appropriately licensed files, place the Display faces in `public/fonts/` as `disp-55roman.otf`, `disp-65medium.otf` and `disp-75bold.otf`. Use the same filenames with the `text-` prefix for the Text faces and include `text-56italic.otf`. Refresh the page after adding them.
+Both editions serve Inter Tight from the build output. The font, its SIL Open Font License and responsive WebP images are generated from pinned dependencies and local source images. Rebuild with npm ci and npm run build after pulling this version.
 
 ## Read an edition
 
@@ -32,9 +32,9 @@ Methodology can suspend individual paper methods. The example revalidation scree
 
 ## Isolated static demo
 
-The Vercel project root is this directory. The checked-in configuration runs npm ci and npm run build:demo and serves dist. Use python -B check_demo.py after building to test a fresh profile with the configured headers. Pyodide runs the same mock calculation modules in a browser worker. Only fictional inputs belong here. No application server, local model, database credentials, staged evidence or trial font files are packaged. The demo requests locally installed Neue Haas Grotesk or falls back to Arial. A compatible web license and files are needed to guarantee the exact typeface online.
+The Vercel project root is this directory. The checked-in configuration runs npm ci and npm run build:demo and serves dist. Use python -B check_demo.py after building to test a fresh profile with the configured headers. Pyodide runs the same mock calculation modules in a browser worker. Only fictional inputs belong here. No application server, local model, database credentials, staged evidence or trial font files are packaged. The first mock issue is pre-rendered at build time. Controls become active once the browser restores its ledger. Static browsing needs no Python download. Reading a company note or hovering over Next session warms the simulation worker. A simulation action or backtest waits for it when necessary.
 
-Records are replayed from browser IndexedDB per origin and simulation code hash. Clearing site data removes them and a changed engine starts a separate history. Use one tab at a time. This disposable demo has no server-backed audit or cross-device sync.
+The append-only browser history and a matching snapshot are saved atomically in IndexedDB per origin and simulation code hash. The previous demo history is replayed once on upgrade. Close older tabs if the browser has blocked the database upgrade. Clearing site data removes them and a changed engine starts a separate history. Use one tab at a time. This disposable demo has no server-backed audit or cross-device sync.
 
 ## What is simulated
 
@@ -42,16 +42,14 @@ All ten instruments, events, fundamentals, price history, the 91-session weekday
 
 All nine limit defaults are fictional exercise parameters. The toy fee of ₹10 plus 0.18% on each side and gap scenario are unrelated to broker terms. Paper P&L is net of these illustrative costs. The lab models simplified sector and ETF overlap, trailing correlations, drawdown and partial exits. Actual market impact, settlement, taxes, dividend entitlements, corporate-action adjustments and depository charges remain unverified. See [v2 experiment notes](LAB_V2.md).
 
-## When Upstox activates
+## Zerodha Kite Personal
 
-Use [the connection instructions](PHASE1.md). Launch **Check Upstox.cmd** from this directory, choose a completed NSE session and an ordinary equity, confirm your access and enter the read-only token at the hidden terminal prompt. Do not put secrets in the app, chat or files. The launcher stages prices, calendar and actions, with optional private quarterly financial facts and first-page news counts. It does not request orders or holdings.
-
-In Settings choose **Inspect local imports**. This opens the separately stored Phase 1 evidence and shows recent reviews, raw OHLCV, coverage warnings and any supplemental facts. The dashboard remains fictional. Missing provider inputs are never replaced with synthetic values. The first authenticated run must establish provider permissions, actual field shapes, release timestamps, corporate action basis, venue identity and independent price agreement before production research can be connected.
+Use the [free local connection](PHASE1.md) for a private portfolio snapshot. The simulation stays separate. No market feeds or order routes are enabled.
 
 ## Storage and rebuild
 
-- The simulation uses ~/.golden-egg/simulation-v1 and the real-data pilot uses ~/.golden-egg/phase1. The browser never receives the broker token. Each ledger mutation carries an expected revision and runs inside a serialised transaction. The lab role can append rows and cannot edit them. The reset action hides older runs from the current view.
-- This local prototype trusts the Windows user. Keep it off shared machines and public networks. Do not enter private account details in notes. The Phase 1 backup utility does not cover the simulated database.
+- The simulation uses ~/.golden-egg/simulation-v1. The browser never receives the broker token. Each ledger mutation carries an expected revision and runs inside a serialised transaction. The lab role can append rows and cannot edit them. The reset action hides older runs from the current view.
+- This local prototype trusts the Windows user. Keep it off shared machines and public networks. Do not enter private account details in notes.
 - Windows, PostgreSQL 16 binaries, Python 3.11, Node 22. On another Windows installation create .venv, install requirements.txt, then run npm ci and npm run build. Run app.py with that virtual environment. Generated web assets do not require internet access at runtime.
 - Use EGG_INTEGRATION=1 with python -B -m unittest -q to include isolated database tests. For the browser test run check_lab.py in the app environment with a python command on PATH that has Playwright and Edge. It runs on port 18473 with a disposable cluster. No provider credentials needed.
 - The [design review](RESEARCH_AND_DESIGN.md) describes the larger target. This README is the current implementation boundary.

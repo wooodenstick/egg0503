@@ -1,44 +1,15 @@
 @font-face {
-  font-family: Haas;
-  src: url(/assets/fonts/text-55roman.otf);
-  font-weight: 400;
+  font-family: "Inter Tight";
+  font-weight: 100 900;
   font-display: swap;
+  src: url(/assets/fonts/inter-tight-latin-wght-normal.woff2) format("woff2");
 }
 @font-face {
-  font-family: Haas;
-  src: url(/assets/fonts/text-65medium.otf);
-  font-weight: 500;
-  font-display: swap;
-}
-@font-face {
-  font-family: Haas;
-  src: url(/assets/fonts/text-75bold.otf);
-  font-weight: 700;
-  font-display: swap;
-}
-@font-face {
-  font-family: Haas;
-  src: url(/assets/fonts/text-56italic.otf);
+  font-family: "Inter Tight";
   font-style: italic;
+  font-weight: 100 900;
   font-display: swap;
-}
-@font-face {
-  font-family: HaasDisplay;
-  src: url(/assets/fonts/disp-55roman.otf);
-  font-weight: 400;
-  font-display: swap;
-}
-@font-face {
-  font-family: HaasDisplay;
-  src: url(/assets/fonts/disp-65medium.otf);
-  font-weight: 500;
-  font-display: swap;
-}
-@font-face {
-  font-family: HaasDisplay;
-  src: url(/assets/fonts/disp-75bold.otf);
-  font-weight: 700;
-  font-display: swap;
+  src: url(/assets/fonts/inter-tight-latin-wght-italic.woff2) format("woff2");
 }
 :root {
   --ink: #111;
@@ -46,8 +17,8 @@
   --thin: 1px solid #bbb;
   --rule: 1px solid var(--ink);
   --heavy: 2px solid var(--ink);
-  --text: Haas, Arial, sans-serif;
-  --display: HaasDisplay, Haas, Arial, sans-serif;
+  --text: "Inter Tight", Arial, sans-serif;
+  --display: "Inter Tight", Arial, sans-serif;
 }
 * {
   box-sizing: border-box;
@@ -1090,3 +1061,4 @@ article,
     grid-template-columns: 17px 1fr 58px 16px;
   }
 }
+@media print { .kite-private { display: none !important; } }

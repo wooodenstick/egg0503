@@ -459,7 +459,11 @@ export function Decision({
       >
         Save note
       </button>
-      {message && <p role="status">{message}</p>}
+      {busy ? (
+        <p role="status">Checking the simulation…</p>
+      ) : (
+        message && <p role="status">{message}</p>
+      )}
     </article>
   );
 }

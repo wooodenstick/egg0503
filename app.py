@@ -1,4 +1,4 @@
-"""Loopback-only research sandbox. Upstox access is restricted to staged evidence."""
+"""Loopback-only paper lab and optional Kite Personal view."""
 
 from pathlib import Path
 from threading import Lock
@@ -21,6 +21,7 @@ import simulation as sim
 import backtest
 import decisions
 import local_review
+import kite_personal
 
 ROOT = Path.home() / ".golden-egg"
 PUBLIC = Path(__file__).resolve().parent / "public"
@@ -28,6 +29,7 @@ PORT = int(os.getenv("GOLDEN_EGG_PORT", "8473"))
 HOST = f"127.0.0.1:{PORT}"
 TOKEN = secrets.token_urlsafe(32)
 app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
+app.include_router(kite_personal.router)
 mutex = Lock()
 SQL = """
 CREATE SCHEMA IF NOT EXISTS lab;
@@ -143,9 +145,11 @@ def apply(db, cmd):
 
 @app.middleware("http")
 async def local(request: Request, call_next):
-    if request.headers.get("host") != HOST or request.headers.get(
-        "sec-fetch-site", "none"
-    ) not in ("none", "same-origin"):
+    callback = request.method == "GET" and request.url.path == kite_personal.CALLBACK
+    if request.headers.get("host") != HOST or (
+        not callback
+        and request.headers.get("sec-fetch-site", "none") not in ("none", "same-origin")
+    ):
         return FileResponse(PUBLIC / "index.html", status_code=403)
     if request.method != "GET" and (
         request.headers.get("origin") != "http://" + HOST
@@ -158,6 +162,7 @@ async def local(request: Request, call_next):
     response.headers.update(
         {
             "Cache-Control": "no-store",
+            "Referrer-Policy": "no-referrer",
             "X-Content-Type-Options": "nosniff",
             "Content-Security-Policy": "default-src 'self'; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; object-src 'none'; base-uri 'none'",
         }
@@ -309,61 +314,6 @@ def update(cmd: Action):
             return {**read(app.state.db), "token": TOKEN}
     except ValueError as exc:
         raise HTTPException(422, str(exc)) from None
-
-
-def staged(db):
-    data = runner.audit(db)
-    data["imports"] = []
-    for rid, key, sector, flags, first, last, recorded in db.execute(
-        """SELECT id,provider_key,sector,flags,first_day,last_day,recorded
-            FROM egg.review ORDER BY id DESC LIMIT 30"""
-    ):
-        bars = db.execute(
-            """SELECT day,state,present,o,h,l,c,volume FROM egg.observations
-                        WHERE review=%s ORDER BY day""",
-            (rid,),
-        ).fetchall()
-        data["imports"].append(
-            dict(
-                review=rid,
-                key=key,
-                sector=sector,
-                flags=flags,
-                first=first,
-                last=last,
-                recorded=recorded,
-                sources=dict(
-                    db.execute(
-                        "SELECT kind,details FROM egg.supplement WHERE review=%s",
-                        (rid,),
-                    ).fetchall()
-                ),
-                bars=[
-                    [
-                        d,
-                        state,
-                        present,
-                        *[str(v) if v is not None else None for v in values],
-                    ]
-                    for d, state, present, *values in bars
-                ],
-            )
-        )
-    return data
-
-
-@app.post("/api/evidence")
-def evidence():
-    path = ROOT / "phase1"
-    if not (path / "pg" / "PG_VERSION").exists():
-        raise HTTPException(404, "The Phase 1 database has not been initialised.")
-    try:
-        return runner.cluster(path, staged)
-    except Exception:
-        raise HTTPException(
-            503,
-            "Cannot inspect staged data. Finish any import and retry the local audit.",
-        ) from None
 
 
 @app.get("/")

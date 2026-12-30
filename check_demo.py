@@ -42,7 +42,15 @@ if __name__ == "__main__":
         )
         page.on("console", lambda m: print(m.text[:280]) if m.type == "error" else None)
         page.set_default_timeout(20000)
+        requests = []
+        page.on("request", lambda req: requests.append(req.url))
         page.goto(root)
+        page.locator("#root:not([inert]) .brief").wait_for()
+        assert not any("/sim-" in url for url in requests)
+        assert not page.locator(".boot").count()
+        assert page.evaluate(
+            "document.fonts.ready.then(()=>document.fonts.check('500 30px \"Inter Tight\"'))"
+        )
 
         def button(x):
             page.get_by_role("button", name=x, exact=True).click()
@@ -55,7 +63,10 @@ if __name__ == "__main__":
             page.get_by_text("Paper position recorded.", exact=True).wait_for()
             button("Next session")
             page.get_by_text("Simulation advanced one session.", exact=True).wait_for()
+            requests.clear()
             page.reload()
+            page.locator("#root:not([inert]) .brief").wait_for()
+            assert not any("/sim-" in url for url in requests)
             button("Journal")
             page.get_by_text("Demo only", exact=True).first.wait_for()
             button("Archive")

@@ -1,0 +1,111 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import kite from "./api/kite.mjs";
+const host = "egg0503.vercel.app",
+  origin = "https://" + host;
+const req = async (action, cookie = "", url = "/api/kite", headers = {}) => {
+  const res = {
+    headers: {},
+    setHeader(k, v) {
+      this.headers[k] = v;
+    },
+    status(code) {
+      this.code = code;
+      return this;
+    },
+    json(data) {
+      this.data = data;
+    },
+    end() {},
+  };
+  await kite(
+    {
+      method: action ? "POST" : "GET",
+      headers: {
+        cookie,
+        host,
+        origin,
+        "content-type": "application/json",
+        ...headers,
+      },
+      url,
+      body: { action },
+    },
+    res,
+  );
+  res.cookie = res.headers["Set-Cookie"]?.split(";")[0];
+  assert.match(res.headers["Cache-Control"], /no-store/);
+  return res;
+};
+test("owner-only Kite Personal session", async (t) => {
+  Object.assign(process.env, {
+    KITE_API_KEY: "fixture",
+    KITE_USER_ID: "OWNER",
+    KITE_API_SECRET: "sample",
+    VERCEL_ENV: "production",
+  });
+  let owner = "OTHER";
+  const row = {
+    tradingsymbol: "EXAMPLE",
+    exchange: "NSE",
+    product: "CNC",
+    quantity: 7,
+    average_price: 75,
+    t1_quantity: 2,
+  };
+  const calls = [];
+  t.mock.method(globalThis, "fetch", async (url, opts) => {
+    calls.push(url);
+    assert.equal(opts.redirect, "error");
+    if (url.endsWith("/session/token")) {
+      assert.equal(opts.method, "POST");
+      return Response.json({
+        status: "success",
+        data: { user_id: owner, api_key: "fixture", access_token: "temporary" },
+      });
+    }
+    assert.equal(opts.headers.Authorization, "token fixture:temporary");
+    assert.ok(
+      [
+        "https://api.kite.trade/portfolio/holdings",
+        "https://api.kite.trade/portfolio/positions",
+      ].includes(url),
+    );
+    return Response.json({
+      status: "success",
+      data: url.endsWith("holdings")
+        ? [row]
+        : { net: [row, { ...row, quantity: 0 }] },
+    });
+  });
+  assert.equal(
+    (await req("view", "", "/", { origin: "https://other.invalid" })).code,
+    403,
+  );
+  assert.equal((await req("view")).data, null);
+  assert.equal((await req("orders")).code, 400);
+  const start = await req("start");
+  const state = new URLSearchParams(
+    new URL(start.data.url).searchParams.get("redirect_params"),
+  ).get("state");
+  assert.ok(state);
+  const url = "/kite/callback?status=success&request_token=one&state=" + state;
+  await req(null, start.cookie, url + "wrong");
+  assert.equal(calls.length, 0);
+  const denied = await req(null, start.cookie, url);
+  assert.equal(denied.headers.Location, "/#kite-error");
+  assert.equal(calls.length, 1);
+  owner = "OWNER";
+  const done = await req(null, start.cookie, url);
+  assert.equal(done.headers.Location, "/#kite");
+  assert.match(done.headers["Set-Cookie"], /Secure; HttpOnly; SameSite=Lax/);
+  assert.ok(!done.cookie.includes("temporary"));
+  const view = await req("view", done.cookie);
+  assert.equal(view.data.holdings[0].pending, 2);
+  assert.equal(view.data.positions.length, 1);
+  assert.equal((await req("clear", done.cookie)).cookie, "__Host-egg=");
+  process.env.KITE_USER_ID = "CHANGED";
+  assert.equal((await req("view", done.cookie)).data, null);
+  process.env.VERCEL_ENV = "preview";
+  assert.equal((await req("view")).code, 403);
+});

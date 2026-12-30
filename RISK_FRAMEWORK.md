@@ -32,9 +32,9 @@ Indicative source observations only. No executable fee schedule has been loaded.
 |---|---|
 | Delivery STT | [NSE levies](https://www.nseindia.com/static/invest/first-time-investor-sebi-turnover-fees-stt-other-levies) lists 0.100% on each side for delivered company shares. Delivered equity-oriented fund units have nil purchase STT and 0.001% on sale. Verify fund classification for each ETF. |
 | Stamp duty | The same NSE table lists 0.015% for ordinary delivery transfers on the buyer side. Keep special transactions separate. |
-| Brokerage and depository | [Upstox pricing](https://upstox.com/brokerage-charges/) lists ₹20 per executed equity delivery order and ₹20 per sold scrip per day for DP. Verify plan, actual account terms, split orders and same-day aggregation. Never assume the data provider is the executing broker. |
+| Brokerage and depository | Verify actual Zerodha charges before modelling costs. |
 | Other charges | Separate exchange and BSE group charges, regulatory levies, IPFT, GST on the applicable fee base and other actual levies. Verify by date. Account maintenance is a separate overhead. |
-| Reconciliation | Compare expected charges with the [brokerage estimator](https://upstox.com/developer/api-documentation/get-brokerage/) where available and then the executed contract note and depository ledger. Record differences. Keep capital-gains and personal income tax outside per-trade charges. |
+| Reconciliation | Compare charges with contract notes and depository records. |
 
 ## Parameters awaiting evidence or owner decision
 

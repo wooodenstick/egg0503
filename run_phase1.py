@@ -1,20 +1,12 @@
 """Run one command against a private, local-only PostgreSQL cluster."""
 
-import argparse
-from datetime import date, datetime, timezone
-from getpass import getpass
 import os
 from pathlib import Path
 import secrets
 import socket
 import subprocess
-import warnings
-from getpass import GetPassWarning
 
 import psycopg
-import market
-import history
-from urllib.error import HTTPError
 
 BIN = Path(os.getenv("PG_BIN", "C:/Program Files/PostgreSQL/16/bin"))
 
@@ -99,6 +91,8 @@ def _cluster(root, work, maintenance):
     try:
         if maintenance:
             return maintenance(port, password)
+        import market  # Offline fixture tests only
+
         with psycopg.connect(
             host="127.0.0.1",
             port=port,
@@ -117,111 +111,6 @@ def _cluster(root, work, maintenance):
             except subprocess.CalledProcessError:
                 if (data / "postmaster.pid").exists():
                     raise
-
-
-def main():
-    p = argparse.ArgumentParser()
-    p.add_argument(
-        "mode",
-        choices=[
-            "reference",
-            "master",
-            "daily",
-            "summary",
-            "history",
-            "replay",
-            "audit",
-            "universe",
-            "backup",
-        ],
-    )
-    p.add_argument("--exchange", choices=["NSE", "BSE"])
-    p.add_argument("--key", action="append")
-    p.add_argument("--day", type=date.fromisoformat)
-    p.add_argument("--start", type=date.fromisoformat)
-    p.add_argument("--profile", action="store_true")
-    p.add_argument("--research", action="store_true")
-    p.add_argument("--review", type=int)
-    p.add_argument("--cutoff", type=datetime.fromisoformat)
-    args = p.parse_args()
-    if args.mode == "backup":
-        from recovery import backup
-
-        print(backup(Path.home() / ".golden-egg" / "phase1"))
-        return
-    if args.mode == "replay" and not args.review:
-        p.error("supply --review")
-    if args.mode == "history" and (not args.day or not args.start or not args.key):
-        p.error("supply --start, --day and one or more --key values")
-    if args.mode in ("master", "daily", "history", "universe"):
-        if not args.exchange:
-            p.error("supply --exchange NSE or BSE")
-        if args.mode == "daily" and not args.day:
-            args.day = date.fromisoformat(
-                input("Completed session (YYYY-MM-DD): ").strip()
-            )
-        if (
-            input(
-                "Active Upstox account and private use under current API terms? [yes/no] "
-            )
-            != "yes"
-        ):
-            return
-
-    def work(db):
-        if args.mode == "audit":
-            return audit(db)
-        if args.mode == "replay":
-            bars, flags = history.replay(
-                db, args.review, args.cutoff or datetime.now(timezone.utc)
-            )
-            return dict(
-                staged_sessions=len(bars), first=min(bars), last=max(bars), flags=flags
-            )
-        if args.mode == "summary":
-            return db.execute("""SELECT provider,exchange,count(*),count(distinct isin)
-                FROM egg.listing JOIN egg.receipt ON receipt=id WHERE id IN
-                (SELECT max(id) FROM egg.receipt GROUP BY provider,scope)
-                GROUP BY provider,exchange""").fetchall()
-        if args.mode == "reference":
-            return market.master(db)
-        result = market.master(db, args.exchange)
-        if args.mode == "master":
-            return result
-        if args.mode == "universe":
-            return (
-                db.execute(
-                    """SELECT kind,count(*),count(DISTINCT isin)
-                FROM egg.listing WHERE receipt=%s GROUP BY kind ORDER BY kind""",
-                    (result[0],),
-                ).fetchall(),
-                dict(excluded_rows=result[2]),
-            )
-        if not args.key:
-            symbol = input("Exact exchange trading symbol: ").strip()
-            matches = db.execute(
-                """SELECT provider_key FROM egg.listing
-                WHERE receipt=%s AND upper(symbol)=upper(%s)""",
-                (result[0], symbol),
-            ).fetchall()
-            if len(matches) != 1:
-                raise ValueError("ambiguous or missing symbol")
-            args.key = [matches[0][0]]
-        print("Selected provider key:", args.key)
-        warnings.simplefilter("error", GetPassWarning)
-        token = getpass("Upstox Analytics Token (hidden, session only) ").strip()
-        first = args.start if args.mode == "history" else args.day
-        reviews = history.ingest(
-            db, result[0], args.key, first, args.day, token, with_profile=args.profile
-        )
-        if args.research:
-            import research_inputs
-
-            for review in reviews:
-                research_inputs.capture(db, review, token)
-        return "staged only", reviews
-
-    print(cluster(Path.home() / ".golden-egg" / "phase1", work))
 
 
 def audit(db):
@@ -244,44 +133,3 @@ def audit(db):
         incomplete_days=missing,
         excluded_rows=db.execute("SELECT count(*) FROM egg.issue").fetchone()[0],
     )
-
-
-if __name__ == "__main__":
-    try:
-        main()
-    except HTTPError as exc:
-        reason = {401: "token rejected", 403: "access denied", 429: "rate limited"}.get(
-            exc.code, "provider request failed"
-        )
-        raise SystemExit(f"Import stopped (HTTP {exc.code}, {reason}).")
-    except ValueError as exc:
-        message = (
-            str(exc)
-            if type(exc) is ValueError
-            and str(exc)
-            in {
-                "unknown listing",
-                "ambiguous or missing symbol",
-                "session incomplete",
-                "closed, unknown or multi-session day",
-                "missing or duplicate candle",
-                "missing token",
-                "invalid OHLCV",
-                "no valid listings",
-                "incomplete coverage",
-                "review unavailable at cutoff",
-                "source integrity failure",
-                "invalid window or duplicate keys",
-                "conflicting calendar",
-                "multiple sessions",
-                "unexpected candle",
-                "duplicate candle",
-                "timestamp after close",
-            }
-            else "invalid input or provider data"
-        )
-        raise SystemExit(f"Import stopped ({message}).")
-    except Exception as exc:
-        raise SystemExit(
-            f"Import failed ({type(exc).__name__}). No successful run reported."
-        )

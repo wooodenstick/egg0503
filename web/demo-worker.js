@@ -1,64 +1,38 @@
-importScripts("/assets/runtime/pyodide.js");
-let engine,
-  db,
-  sequence = 0;
+// Loaded only for a simulation command, backtest or legacy ledger migration.
+importScripts("./runtime/pyodide.js");
 async function start() {
-  const py = await loadPyodide({ indexURL: "/assets/runtime/" });
-  const { hash, sources } = await (await fetch("/assets/engine.json")).json();
+  const runtime = new URL("./runtime/", self.location.href).href;
+  const [py, { hash, sources }] = await Promise.all([
+    loadPyodide({ indexURL: runtime }),
+    fetch("./engine.json").then((r) => r.json()),
+  ]);
   for (const [name, source] of Object.entries(sources))
     py.FS.writeFile("/home/pyodide/" + name + ".py", source);
   py.globals.set("engine_id", hash);
   py.runPython(sources.demo_engine);
-  engine = py.globals.get("answer");
-  db = await new Promise((resolve, reject) => {
-    const request = indexedDB.open("golden-egg-mock-" + hash, 1);
-    request.onupgradeneeded = () => request.result.createObjectStore("records");
-    request.onsuccess = () => resolve(request.result);
-    request.onerror = () => reject(request.error);
-  });
-  const records = await new Promise((resolve, reject) => {
-    const rq = db.transaction("records").objectStore("records").getAll();
-    rq.onsuccess = () => resolve(rq.result);
-    rq.onerror = () => reject(rq.error);
-  });
-  for (const raw of records) {
-    engine(raw);
-    sequence++;
-  }
+  py.runPython(`
+def compute(raw):
+    global t,limits,mode,rev,events,archive,reports
+    data=json.loads(raw)
+    if "log" in data:
+        initialise()
+        for record in data["log"]:
+            request=json.loads(record)
+            dispatch(request["path"],request["body"])
+        return json.dumps(dict(lab=state(),editions=dispatch("editions",None),reports=reports))
+    saved=data["lab"]
+    t,limits,mode,rev,events,archive=(saved[k] for k in ("t","limits","mode","revision","events","archive"))
+    reports=[None]*data["reportCount"]
+    return answer(raw)
+`);
+  return py.globals.get("compute");
 }
 const ready = start();
-let queue = Promise.resolve();
-let fault = false;
-onmessage = ({ data }) => {
-  queue = queue.then(async () => {
-    try {
-      await ready;
-      if (fault)
-        throw Error("Reload this demo to read the latest local history.");
-      const raw = JSON.stringify(data);
-      const result = JSON.parse(engine(raw));
-      if (data.body) {
-        await new Promise((resolve, reject) => {
-          const tx = db.transaction("records", "readwrite");
-          tx.objectStore("records").add(raw, sequence);
-          tx.oncomplete = () => {
-            sequence++;
-            resolve();
-          };
-          tx.onabort = () => {
-            fault = true;
-            reject(
-              Error("Storage changed or is full. Reload before continuing."),
-            );
-          };
-        });
-      }
-      postMessage({ id: data.id, result });
-    } catch (error) {
-      postMessage({
-        id: data.id,
-        error: String(error.message).trim().split("\n").pop(),
-      });
-    }
-  });
+onmessage = async ({ data }) => {
+  try {
+    const calculate = await ready;
+    postMessage({ result: JSON.parse(calculate(JSON.stringify(data))) });
+  } catch (e) {
+    postMessage({ error: String(e.message).trim().split("\n").pop() });
+  }
 };

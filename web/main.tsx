@@ -135,40 +135,6 @@ export type Lab = {
     sample: string;
   }[];
 };
-type Proof = {
-  verified_payloads: number;
-  reviews: number;
-  excluded_rows: number;
-  imports: {
-    key: string;
-    recorded: string;
-    review: number;
-    sources?: {
-      income?: {
-        error?: string;
-        received: string;
-        facts: {
-          period: string;
-          revenue: string | null;
-          operating: string | null;
-          profit: string | null;
-        }[];
-      };
-      news?: {
-        error?: string;
-        received: string;
-        count: number;
-        latest: string | null;
-        more: boolean;
-      };
-    };
-    flags: string[];
-    sector: string;
-    first: string;
-    last: string;
-    bars: [string, string, boolean, ...string[]][];
-  }[];
-};
 const names = [
   "Briefing",
   "Opportunities",
@@ -401,30 +367,21 @@ function Empty({ children }: { children: React.ReactNode }) {
 }
 declare const __PAPER_DEMO__: boolean;
 const demo = typeof __PAPER_DEMO__ !== "undefined" && __PAPER_DEMO__;
-let seq = 0;
-const worker = demo ? new Worker("/assets/demo-worker.js") : null;
+import { demoRequest, prepareSimulation } from "./demo-client";
 async function api(path: string, token?: string, body?: object) {
-  if (worker)
-    return new Promise<any>((resolve, reject) => {
-      const id = ++seq;
-      const done = () => {
-        worker.removeEventListener("message", receive);
-        worker.removeEventListener("error", broken);
-      };
-      function receive(e: MessageEvent) {
-        if (e.data.id !== id) return;
-        done();
-        if (e.data.error) reject(Error(e.data.error));
-        else resolve(e.data.result);
-      }
-      function broken() {
-        done();
-        reject(Error("Demo runtime unavailable. Refresh to retry."));
-      }
-      worker.addEventListener("message", receive);
-      worker.addEventListener("error", broken);
-      worker.postMessage({ path, id, body });
+  if (demo && path.startsWith("kite/")) {
+    const response = await fetch("/api/kite", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: path.slice(5) }),
+      cache: "no-store",
     });
+    const result = await response.json().catch(() => null);
+    if (!response.ok)
+      throw Error(result?.detail || "Private access unavailable.");
+    return result;
+  }
+  if (demo) return demoRequest(path, body);
   const r = await fetch(
     "/api/" + path,
     token
@@ -445,32 +402,55 @@ async function api(path: string, token?: string, body?: object) {
   }
   return r.json();
 }
-function App() {
-  const [lab, set] = useState<Lab | null>(null),
-    [err, E] = useState("");
-  useEffect(() => {
-    api("lab")
-      .then(set)
-      .catch((e) => E(e.message));
-  }, []);
-  if (!lab)
-    return (
-      <div className="boot">
-        Golden Egg &nbsp; / &nbsp; {err || "Opening the paper edition…"}
-      </div>
+async function mount(root: HTMLElement) {
+  try {
+    window.addEventListener(
+      "ledgerblocked",
+      () => {
+        const warning = document.createElement("p");
+        warning.id = "ledger-warning";
+        warning.setAttribute("role", "alert");
+        warning.textContent =
+          "Close older Golden Egg tabs to finish restoring your saved ledger.";
+        root.before(warning);
+      },
+      { once: true },
     );
-  return <Desk lab={lab} set={set} />;
+    const first = await api("lab");
+    document.getElementById("ledger-warning")?.remove();
+    root.removeAttribute("inert");
+    function App() {
+      const [lab, set] = useState<Lab>(first);
+      return <Desk lab={lab} set={set} />;
+    }
+    createRoot(root).render(<App />);
+  } catch (error) {
+    root.removeAttribute("inert");
+    createRoot(root).render(
+      <main>
+        <h1>Golden Egg</h1>
+        <p role="alert">{String(error)}</p>
+        <button onClick={() => window.location.reload()}>Retry</button>
+      </main>,
+    );
+  }
+}
+export function FrontPage({ lab }: { lab: Lab }) {
+  return <Desk lab={lab} set={() => {}} />;
 }
 function Desk({ lab: L, set }: { lab: Lab; set: (v: Lab) => void }) {
   const paper = usePublication(L);
-  const [page, P] = useState(0),
+  const [page, P] = useState(
+      typeof location !== "undefined" && location.hash.startsWith("#kite")
+        ? 9
+        : 0,
+    ),
     [drawer, D] = useState<Row | null>(null),
     [query, Q] = useState(""),
     [filter, F] = useState("All"),
     [message, M] = useState(""),
     [busy, B] = useState(false),
     [menu, U] = useState(false),
-    [proof, V] = useState<Proof | null>(null),
     [showAll, A] = useState(false);
   const { rows, book: b, dates, t, mode, limits } = L;
   const eligible = rows.filter((r) => r.q > 0),
@@ -498,6 +478,7 @@ function Desk({ lab: L, set }: { lab: Lab; set: (v: Lab) => void }) {
   const open = (r: Row) => {
     M("");
     D(r);
+    if (demo && r.bars) prepareSimulation();
   };
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
@@ -514,44 +495,38 @@ function Desk({ lab: L, set }: { lab: Lab; set: (v: Lab) => void }) {
     B(true);
     M("");
     try {
-      if (action === "evidence") {
-        V(null);
-        V(await api("evidence", L.token));
-        M("The local records have been checked.");
-      } else {
-        const result = await api("lab", L.token, {
-          action,
-          revision: L.revision,
-          ...payload,
-        });
-        if (action === "restart") paper.reset();
-        set(result);
-        if (action !== "accept" && action !== "highlight") D(null);
-        M(
-          (
-            {
-              accept: "Plan accepted. No paper position opened.",
-              defer: "Deferred for review in Journal.",
-              reject: "Rejection recorded.",
-              investigate: "Research question added to Journal.",
-              highlight: "Annotation saved.",
-              revise: "Revision recorded.",
-              suspend: "Method suspended.",
-              revalidate: "Validation recorded. See the method review.",
-              approve: "Approved for paper use only.",
-              lesson: "Lesson filed for testing.",
-              open: "Paper position recorded.",
-              close: "Paper exit recorded.",
-              reduce: "Partial paper exit recorded.",
-              note: "Research note saved.",
-              skip: "Decision to pass recorded.",
-              advance: "Simulation advanced one session.",
-              restart: "New simulation started.",
-              settings: "Simulation settings updated.",
-            } as Record<string, string>
-          )[action],
-        );
-      }
+      const result = await api("lab", L.token, {
+        action,
+        revision: L.revision,
+        ...payload,
+      });
+      if (action === "restart") paper.reset();
+      set(result);
+      if (action !== "accept" && action !== "highlight") D(null);
+      M(
+        (
+          {
+            accept: "Plan accepted. No paper position opened.",
+            defer: "Deferred for review in Journal.",
+            reject: "Rejection recorded.",
+            investigate: "Research question added to Journal.",
+            highlight: "Annotation saved.",
+            revise: "Revision recorded.",
+            suspend: "Method suspended.",
+            revalidate: "Validation recorded. See the method review.",
+            approve: "Approved for paper use only.",
+            lesson: "Lesson filed for testing.",
+            open: "Paper position recorded.",
+            close: "Paper exit recorded.",
+            reduce: "Partial paper exit recorded.",
+            note: "Research note saved.",
+            skip: "Decision to pass recorded.",
+            advance: "Simulation advanced one session.",
+            restart: "New simulation started.",
+            settings: "Simulation settings updated.",
+          } as Record<string, string>
+        )[action],
+      );
     } catch (e) {
       M((e as Error).message);
     } finally {
@@ -734,7 +709,7 @@ function Desk({ lab: L, set }: { lab: Lab; set: (v: Lab) => void }) {
     "A record of paper trades, decisions to pass and notes from the desk.",
     "What we knew at the time, measured against the next five sessions.",
     "Ten ways to test a market idea. Each faces the same limits on capital and risk.",
-    "Set the limits for this paper portfolio and inspect imported evidence.",
+    "Set the limits for this paper portfolio.",
   ];
   const filing = useImprint(L, page, paper.edition);
   const journal = [...L.events].reverse();
@@ -773,10 +748,11 @@ function Desk({ lab: L, set }: { lab: Lab; set: (v: Lab) => void }) {
                     : "Paper edition · Mock data"}
                 </span>
                 <button
+                  onPointerEnter={demo ? prepareSimulation : undefined}
                   disabled={!allowedAdvance}
                   onClick={() => act("advance")}
                 >
-                  Next session <Icon n={10} />
+                  {busy ? "Updating…" : "Next session"} <Icon n={10} />
                 </button>
               </div>
             </div>
@@ -1233,6 +1209,7 @@ function Desk({ lab: L, set }: { lab: Lab; set: (v: Lab) => void }) {
             {page === 8 && <Research key={L.revision} lab={L} />}
             {page === 9 && (
               <>
+                <KitePanel token={L.token} />
                 <form
                   key={L.revision}
                   onSubmit={(e) => {
@@ -1293,106 +1270,7 @@ function Desk({ lab: L, set }: { lab: Lab; set: (v: Lab) => void }) {
                     Save paper limits
                   </button>
                 </form>
-                {!demo && (
-                  <article>
-                    <h2>Upstox · Staged data</h2>
-                    <p>
-                      Run Check Upstox.cmd locally after activation. Inspect the
-                      separate Phase 1 database here. This check never contacts
-                      the broker or changes simulation data.
-                    </p>
-                    <button onClick={() => act("evidence")} disabled={busy}>
-                      {busy ? "Working…" : "Inspect local imports"}
-                    </button>
-                    {proof && (
-                      <>
-                        <Stats
-                          pairs={[
-                            [
-                              "Source payloads checked",
-                              proof.verified_payloads,
-                            ],
-                            ["Upstox reviews", proof.reviews],
-                            ["Excluded master rows", proof.excluded_rows],
-                          ]}
-                        />
-                        {!proof.reviews && (
-                          <Empty>No Upstox observations staged.</Empty>
-                        )}
-                        {proof.imports.map((x) => (
-                          <details key={x.review}>
-                            <summary>
-                              #{x.review} · {x.key} · {x.first} – {x.last}
-                            </summary>
-                            <p>
-                              {x.sector || "Sector unknown"} ·{" "}
-                              {x.flags.join(" · ")}
-                            </p>
-                            <small>
-                              Imported{" "}
-                              {new Date(x.recorded).toLocaleString("en-IN", {
-                                timeZone: "Asia/Kolkata",
-                              })}{" "}
-                              IST · Review only
-                            </small>
-                            {x.sources?.income && (
-                              <article>
-                                <h3>
-                                  Quarterly results · Consolidated · ₹ crore
-                                </h3>
-                                {x.sources.income.error ||
-                                  x.sources.income.facts.map((f) => (
-                                    <p key={f.period}>
-                                      {f.period} · Revenue{" "}
-                                      {f.revenue ?? "unknown"} · Operating
-                                      profit {f.operating ?? "unknown"} · Net
-                                      profit {f.profit ?? "unknown"}
-                                    </p>
-                                  ))}
-                                <small>
-                                  Current provider snapshot. Original
-                                  publication times unverified.
-                                </small>
-                              </article>
-                            )}
-                            {x.sources?.news && (
-                              <article>
-                                <h3>News coverage · Recent week</h3>
-                                <p>
-                                  {x.sources.news.error ||
-                                    x.sources.news.count +
-                                      " distinct links on the first page. " +
-                                      (x.sources.news.more
-                                        ? "Coverage may be partial."
-                                        : "") +
-                                      (x.sources.news.latest
-                                        ? " Latest publication " +
-                                          x.sources.news.latest
-                                        : "")}
-                                </p>
-                              </article>
-                            )}
-                            {x.bars.map((y) => (
-                              <div key={y[0]} className="pair">
-                                <b>{y[0]}</b>
-                                <span>
-                                  {y[2]
-                                    ? "OHLC " +
-                                      y.slice(3, 7).join(" / ") +
-                                      " · Vol. " +
-                                      y[7]
-                                    : y[1] === "closed"
-                                      ? "Closed"
-                                      : "Missing"}
-                                </span>
-                              </div>
-                            ))}
-                          </details>
-                        ))}
-                      </>
-                    )}
-                  </article>
-                )}
+
                 <article>
                   <h2>New simulation</h2>
                   <p>
@@ -1653,6 +1531,181 @@ function Detail({
     </div>
   );
 }
-createRoot(document.getElementById("root")!).render(<App />);
+if (typeof document !== "undefined")
+  void mount(document.getElementById("root")!);
 
 export { api, pc, cash, change, Stats };
+
+type KiteRow = {
+  symbol: string;
+  venue: string;
+  product: string;
+  quantity: number;
+  average: number;
+  pending?: number;
+};
+type Snapshot = {
+  asOf: string;
+  holdings: KiteRow[];
+  positions: KiteRow[];
+  remaining: number;
+};
+function KitePanel({ token }: { token: string }) {
+  const [snapshot, setSnapshot] = useState<Snapshot | null>(null);
+  const [busy, setBusy] = useState(true);
+  const [message, setMessage] = useState(
+    location.hash === "#kite-error"
+      ? "Kite sign-in was cancelled or failed. Check the app details and retry."
+      : "",
+  );
+  useEffect(() => {
+    if (demo && location.hostname !== "egg0503.vercel.app") return;
+    if (location.hash.startsWith("#kite")) history.replaceState(null, "", "/");
+    api("kite/view", token)
+      .then(setSnapshot)
+      .catch((e) => setMessage(e.message))
+      .finally(() => setBusy(false));
+  }, [token]);
+  useEffect(() => {
+    if (!snapshot) return;
+    const id = setTimeout(() => {
+      setSnapshot(null);
+      setMessage("Snapshot expired. Sign in again to refresh.");
+    }, snapshot.remaining * 1000);
+    return () => clearTimeout(id);
+  }, [snapshot]);
+  if (location.hostname !== (demo ? "egg0503.vercel.app" : "127.0.0.1"))
+    return null;
+  function table(title: string, rows: KiteRow[]) {
+    return (
+      <>
+        <h3>
+          {title} · {rows.length}
+        </h3>
+        {!rows.length && <p>None reported.</p>}
+        {rows.map((r, i) => (
+          <p key={i}>
+            <strong>{r.symbol}</strong> · {r.venue} · {r.product} · Qty{" "}
+            {r.quantity}
+            {r.pending !== undefined && <> · T+1 {r.pending}</>} · Average ₹
+            {r.average.toLocaleString("en-IN", { maximumFractionDigits: 4 })}
+          </p>
+        ))}
+      </>
+    );
+  }
+  return (
+    <article className="kite-private">
+      <h2>Zerodha Kite · Personal</h2>
+      <p>
+        Private portfolio · Free plan. Separate from the paper ledger. No live
+        feed, price history or orders.
+      </p>
+      {message && <p role="alert">{message}</p>}
+      {snapshot ? (
+        <>
+          <p>Snapshot taken {snapshot.asOf}. Session lasts up to 30 minutes.</p>
+          {table("Holdings", snapshot.holdings)}
+          {table("Open net positions", snapshot.positions)}
+          <button
+            disabled={busy}
+            onClick={async () => {
+              setBusy(true);
+              try {
+                await api("kite/clear", token);
+                setSnapshot(null);
+                setMessage("Snapshot cleared on this device.");
+              } catch {
+                setMessage("Could not clear the snapshot. Retry.");
+              } finally {
+                setBusy(false);
+              }
+            }}
+          >
+            {demo ? "Sign out of Golden Egg" : "Clear snapshot"}
+          </button>
+        </>
+      ) : demo ? (
+        <button
+          className="dark"
+          disabled={busy}
+          onClick={async () => {
+            setBusy(true);
+            try {
+              const { url } = await api("kite/start", token);
+              if (new URL(url).origin !== "https://kite.zerodha.com")
+                throw Error("Unexpected sign-in address.");
+              location.assign(url);
+            } catch (error) {
+              setMessage((error as Error).message);
+              setBusy(false);
+            }
+          }}
+        >
+          Sign in with Zerodha
+        </button>
+      ) : (
+        <form
+          autoComplete="off"
+          method="post"
+          onSubmit={async (e) => {
+            e.preventDefault();
+            const form = e.currentTarget;
+            const fields = new FormData(form);
+            form.reset();
+            setBusy(true);
+            try {
+              const { url } = await api("kite/start", token, {
+                key: fields.get("key"),
+                secret: fields.get("secret"),
+              });
+              if (new URL(url).origin !== "https://kite.zerodha.com")
+                throw Error("Unexpected login address.");
+              location.assign(url);
+            } catch (error) {
+              setMessage((error as Error).message);
+              setBusy(false);
+            }
+          }}
+        >
+          <p>
+            Register a Personal app at{" "}
+            <a
+              href="https://developers.kite.trade/"
+              target="_blank"
+              rel="noreferrer"
+            >
+              Kite Developers
+            </a>
+            . Set its redirect URL to{" "}
+            <strong style={{ overflowWrap: "anywhere" }}>
+              {location.origin}/kite/callback
+            </strong>
+            .
+          </p>
+          <p>
+            Enter the app credentials here. Sign in to Kite on the next page
+            within five minutes. Golden Egg keeps no credentials on disk.
+          </p>
+          <div className="fields">
+            {["key", "secret"].map((n) => (
+              <label key={n}>
+                API {n}
+                <input
+                  name={n}
+                  required
+                  maxLength={128}
+                  autoComplete="new-password"
+                  type="password"
+                />
+              </label>
+            ))}
+          </div>
+          <button className="dark" disabled={busy}>
+            Continue to Kite
+          </button>
+        </form>
+      )}
+    </article>
+  );
+}

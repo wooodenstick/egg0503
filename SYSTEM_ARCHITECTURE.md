@@ -4,7 +4,7 @@ Target architecture. See [current pilot](PHASE1.md), [design review](RESEARCH_AN
 
 ## Audit
 
-The project directory began empty under a home-directory Git repository. A dedicated repository now isolates project history. Windows host with about 16 GB RAM, 8 logical processors and Intel Iris Xe graphics. Python 3.11.9 and Node 22.16.0 available. The local pilot runs an isolated PostgreSQL 16 cluster with restricted imports and a tested recovery copy. Docker engine unreachable during the initial audit. Ollama absent from PATH. Upstox authentication remains pending.
+The project directory began empty under a home-directory Git repository. A dedicated repository now isolates project history. Windows host with about 16 GB RAM, 8 logical processors and Intel Iris Xe graphics. Python 3.11.9 and Node 22.16.0 available. The local pilot runs an isolated PostgreSQL 16 cluster with restricted imports and a tested recovery copy. Docker engine unreachable during the initial audit. Ollama absent from PATH. Kite Personal is the only active broker integration.
 
 ## Application boundary
 

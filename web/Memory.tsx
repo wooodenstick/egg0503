@@ -99,9 +99,14 @@ export function Editions() {
             {v.date} · {names[v.edition]} · Original text
           </small>
           <h2>{v.title}</h2>
-          {/^\/assets\/(steel|power|clinic|sealink)\.png$/.test(v.picture) && (
+          {/^\/assets\/(steel|power|clinic|sealink)\.(png|webp)$/.test(
+            v.picture,
+          ) && (
             <figure>
-              <img src={v.picture} alt="Original cover illustration" />
+              <img
+                src={v.picture.replace(/\.png$/, ".webp")}
+                alt="Original cover illustration"
+              />
               <figcaption>AI illustration</figcaption>
             </figure>
           )}
