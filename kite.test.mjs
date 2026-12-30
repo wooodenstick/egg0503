@@ -52,6 +52,8 @@ test("owner-only Kite Personal session", async (t) => {
     quantity: 7,
     average_price: 75,
     t1_quantity: 2,
+    last_price: 73,
+    pnl: -14,
   };
   const calls = [];
   t.mock.method(globalThis, "fetch", async (url, opts) => {
@@ -69,13 +71,16 @@ test("owner-only Kite Personal session", async (t) => {
       [
         "https://api.kite.trade/portfolio/holdings",
         "https://api.kite.trade/portfolio/positions",
+        "https://api.kite.trade/user/margins/equity",
       ].includes(url),
     );
     return Response.json({
       status: "success",
-      data: url.endsWith("holdings")
-        ? [row]
-        : { net: [row, { ...row, quantity: 0 }] },
+      data: url.endsWith("/equity")
+        ? { available: { cash: 123, live_balance: 90 } }
+        : url.endsWith("holdings")
+          ? [row]
+          : { net: [row, { ...row, quantity: 0 }] },
     });
   });
   assert.equal(
@@ -103,6 +108,13 @@ test("owner-only Kite Personal session", async (t) => {
   const view = await req("view", done.cookie);
   assert.equal(view.data.holdings[0].pending, 2);
   assert.equal(view.data.positions.length, 1);
+  assert.equal(view.data.holdings[0].pnl, -14);
+  assert.equal(view.data.balance, 90);
+  assert.equal(Buffer.from(view.data.journalKey, "base64").length, 32);
+  assert.equal(
+    (await req("view", done.cookie)).data.journalKey,
+    view.data.journalKey,
+  );
   assert.equal((await req("clear", done.cookie)).cookie, "__Host-egg=");
   process.env.KITE_USER_ID = "CHANGED";
   assert.equal((await req("view", done.cookie)).data, null);

@@ -5,6 +5,9 @@ export type AccountRow = {
   quantity: number;
   average: number;
   pending?: number;
+  last?: number | null;
+  pnl?: number | null;
+  pledged?: number | null;
 };
 
 // The denominator only includes positive reported holding quantities.
@@ -46,5 +49,111 @@ export function analyse(holdings: AccountRow[], positions: AccountRow[]) {
     overlaps,
     long: active.filter((x) => x.quantity > 0).length,
     short: active.filter((x) => x.quantity < 0).length,
+  };
+}
+
+export type PortfolioSnapshot = {
+  asOf: string;
+  remaining: number;
+  holdings: AccountRow[];
+  positions: AccountRow[];
+  balance?: number | null;
+  rawCash?: number | null;
+  journalKey?: string;
+};
+export function report(s: PortfolioSnapshot) {
+  const a = analyse(s.holdings, s.positions);
+  const marked = a.ranked.map((r) => ({
+    ...r,
+    mark: r.last && r.last > 0 ? Math.round(r.quantity * r.last * 100) : null,
+  }));
+  const complete =
+    !!a.total && marked.every((r) => r.mark !== null && r.mark > 0);
+  const value = complete ? marked.reduce((n, r) => n + r.mark!, 0) : null;
+  const base = value ?? a.total;
+  const weights = marked
+    .map((r) => ({
+      ...r,
+      weight: base ? (value ? r.mark! : r.cost) / base : null,
+    }))
+    .sort((x, y) => (y.weight ?? 0) - (x.weight ?? 0));
+  const hhi = base ? weights.reduce((sum, x) => sum + x.weight! ** 2, 0) : null;
+  return {
+    ...a,
+    value,
+    base,
+    weights,
+    effective: hhi ? 1 / hhi : null,
+    pledged: s.holdings.filter((h) => h.pledged && h.pledged > 0).length,
+  };
+}
+export function compare(
+  capital: number,
+  stay: number,
+  alternative: number,
+  costs: number,
+  hurdle: number,
+) {
+  if (
+    ![capital, stay, alternative, costs, hurdle].every(Number.isFinite) ||
+    capital <= 0 ||
+    costs < 0 ||
+    costs >= capital ||
+    hurdle < 0 ||
+    stay < -100 ||
+    alternative < -100
+  )
+    return null;
+  const net =
+    (capital - costs) * (1 + alternative / 100) - capital * (1 + stay / 100);
+  const required = (capital * hurdle) / 100;
+  return {
+    net,
+    required,
+    clears: net > required + 0.005,
+    breakEven:
+      100 * ((capital * (1 + stay / 100) + required) / (capital - costs) - 1),
+  };
+}
+export type Thesis = {
+  id: string;
+  root: string;
+  security: string;
+  symbol: string;
+  created: string;
+  due: string;
+  decision: string;
+  caseFor: string;
+  against: string;
+  invalid: string;
+  revision: string;
+  floor: number;
+  budget: number;
+  price: number | null;
+  quantity: number;
+  asOf: string;
+};
+export type Review = {
+  id: string;
+  entry: string;
+  created: string;
+  result: string;
+  process: string;
+  evidence: string;
+  lesson: string;
+  price: number | null;
+  asOf: string;
+};
+export type Book = { notes: Thesis[]; reviews: Review[] };
+export function checks(note: Thesis, quote: number | null, today: string) {
+  const due = note.due <= today;
+  const breached = quote != null && quote <= note.floor;
+  const downside =
+    quote == null ? null : Math.max(0, quote - note.floor) * note.quantity;
+  return {
+    due,
+    breached,
+    downside,
+    over: downside != null && downside > note.budget + 0.005,
   };
 }

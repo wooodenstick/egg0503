@@ -1,0 +1,130 @@
+.pf {
+  margin: 32px 0 48px;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+.pf-index {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  border-top: var(--heavy);
+  margin-bottom: 36px;
+}
+.pf-index button {
+  text-align: left;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 7px;
+  padding: 14px 0;
+  border-bottom: var(--thin);
+  font-size: clamp(16px, 1.5vw, 23px);
+  letter-spacing: -0.025em;
+}
+.pf-index button[aria-pressed="true"] {
+  box-shadow: none;
+  border-bottom: 3px solid;
+  padding-bottom: 12px;
+  font-weight: 600;
+}
+.pf-index small,
+.pf dt,
+.pf label {
+  text-transform: uppercase;
+  font-size: 12px;
+  letter-spacing: 0.045em;
+  font-weight: 500;
+}
+.pf h2 {
+  font-size: clamp(36px, 4.5vw, 78px);
+  max-width: 26ch;
+  line-height: 1.02;
+  letter-spacing: -0.045em;
+  margin: 18px 0 32px;
+}
+.pf h3 {
+  margin: 0 0 12px;
+}
+.pf-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(190px, 100%), 1fr));
+  border-block: var(--rule);
+  padding: 20px 0;
+  gap: 18px;
+  margin: 24px 0;
+}
+.pf dd {
+  margin: 6px 0 0;
+  font-size: clamp(21px, 2.1vw, 36px);
+  letter-spacing: -0.035em;
+}
+.pf-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 5%;
+  margin: 32px 0;
+}
+.pf p {
+  max-width: 70ch;
+  white-space: pre-line;
+  line-height: 1.45;
+  margin: 12px 0 22px;
+}
+.pf label {
+  display: block;
+  margin-bottom: 22px;
+}
+.pf :is(input, textarea, select) {
+  display: block;
+  min-width: 0;
+  width: 100%;
+  padding: 10px 0;
+  border: 0;
+  border-bottom: var(--thin);
+  font-size: 18px;
+  letter-spacing: -0.01em;
+  text-transform: none;
+  accent-color: var(--ink);
+}
+.pf .pf-select {
+  max-width: 360px;
+}
+.pf-line {
+  display: grid;
+  width: 100%;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  text-align: left;
+  gap: 10px;
+  margin: 16px 0;
+  border-bottom: var(--thin);
+}
+.pf-line i {
+  grid-column: 1/-1;
+  height: 5px;
+  background: var(--ink);
+}
+.pf details {
+  border-top: var(--thin);
+  padding: 16px 0;
+}
+.pf summary {
+  cursor: pointer;
+}
+@media (max-width: 740px) {
+  .pf-index {
+    grid-template-columns: repeat(3, 1fr);
+    margin-bottom: 22px;
+  }
+  .pf-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 24px;
+  }
+  .pf-facts {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .pf dd {
+    font-size: 20px;
+  }
+  .pf-line {
+    font-size: 14px;
+  }
+}

@@ -61,6 +61,12 @@ function row(x) {
     product: x.product,
     quantity: x.quantity,
     average: x.average_price,
+    last:
+      Number.isFinite(x.last_price) && x.last_price > 0 ? x.last_price : null,
+    pnl: Number.isFinite(x.pnl) ? x.pnl : null,
+    pledged: Number.isSafeInteger(x.collateral_quantity)
+      ? x.collateral_quantity
+      : null,
   };
 }
 export default async function kite(req, res) {
@@ -165,13 +171,22 @@ export default async function kite(req, res) {
     return send(200, null);
   try {
     const headers = { Authorization: "token " + api_key + ":" + session.token };
-    const [holdings, positions] = await Promise.all(
-      ["/portfolio/holdings", "/portfolio/positions"].map((path) =>
-        broker(path, { headers }),
-      ),
-    );
+    const [holdings, positions, funds] = await Promise.all([
+      broker("/portfolio/holdings", { headers }),
+      broker("/portfolio/positions", { headers }),
+      broker("/user/margins/equity", { headers }).catch(() => null),
+    ]);
     if (session.exp <= now()) throw Error();
     return send(200, {
+      journalKey: Buffer.from(
+        hkdfSync("sha256", secret, owner, origin + "/journal/v1", 32),
+      ).toString("base64"),
+      balance: Number.isFinite(funds?.available?.live_balance)
+        ? funds.available.live_balance
+        : null,
+      rawCash: Number.isFinite(funds?.available?.cash)
+        ? funds.available.cash
+        : null,
       holdings: holdings.map((x) => {
         if (!Number.isInteger(x.t1_quantity)) throw Error();
         return { ...row(x), pending: x.t1_quantity };

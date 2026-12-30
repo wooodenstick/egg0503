@@ -9,6 +9,12 @@ The production address is https://egg0503.vercel.app. The paper edition is publi
 3. Visit https://egg0503.vercel.app/#kite and sign in with Zerodha. The owner check runs before any portfolio requests. Login state lasts five minutes. The session uses a sealed, secure, HTTP-only cookie with a 30-minute maximum lifetime. Sign out on each device after use. Clearing this cookie does not revoke a broker session.
 4. To disable access remove the production configuration and redeploy. Use Kite master logout to invalidate broker access. Keep the project on Hobby for personal use only.
 
-The only broker calls are the session exchange, holdings and net positions. No orders, paid market feeds, database or static IP are needed. The separate local launcher's callback is only for a separate local configuration. Use the production URL for normal access.
+The broker calls are the session exchange, holdings, net positions and equity margins. A missing balance leaves the funding check unresolved. All weights use reported holding prices when every eligible row has a positive price. Otherwise the entire calculation uses cost. Raw quantities, T+1 and open positions stay separate. No orders, paid market feeds, database or static IP are needed.
+
+## Private edition
+
+Briefing, Risk, Allocation, Thesis, Holdings and Decisions run on the production site. The encrypted journal is local to each browser. A dedicated AES-GCM key derived from the owner and application secret is delivered to the authenticated browser. Changing the app secret or user ID or losing site storage can make earlier entries inaccessible. Sign out on shared devices. A journal is a personal record, not a broker statement. Reviews are self-reported and do not activate trading methods.
+
+Use node --experimental-strip-types --test portfolio.test.mjs kite.test.mjs to test the calculations and API guards. After the web build, python check_private.py exercises an isolated fictional portfolio at two widths.
 
 Run node --test kite.test.mjs and npm run build:demo before deployment. The linked GitHub main branch deploys production. Verify the project and domain before using any CLI project link.

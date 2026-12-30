@@ -8,6 +8,8 @@ import "./folio.css";
 import { Research, LocalReview, type Method } from "./Research";
 import React, { useState, useEffect } from "react";
 import { createRoot } from "react-dom/client";
+import { Intelligence } from "./Intelligence";
+import type { PortfolioSnapshot } from "./portfolio";
 import { analyse, type AccountRow } from "./portfolio";
 
 type Limits = {
@@ -459,6 +461,7 @@ function Desk({ lab: L, set }: { lab: Lab; set: (v: Lab) => void }) {
   const sectors = Object.entries(L.sectors).sort((a, b) => b[1] - a[1]);
   const covered = !["Stale", "Incomplete"].includes(mode);
   const go = (n: number) => {
+    if (location.hash.startsWith("#kite")) history.replaceState(null, "", "/");
     showPrivate(false);
     paper.show("");
     paper.read(null);
@@ -735,31 +738,46 @@ function Desk({ lab: L, set }: { lab: Lab; set: (v: Lab) => void }) {
             <div className="mast">
               <div className="dateline">
                 <b>
-                  {dayName}, {date(dates[t])}
+                  {privateView
+                    ? "Personal portfolio"
+                    : dayName + ", " + date(dates[t])}
                 </b>
-                <span>Issue No. {issue} &nbsp; / &nbsp; India</span>
+                <span>
+                  {privateView ? "Zerodha Kite" : "Issue No. " + issue} &nbsp; /
+                  &nbsp; India
+                </span>
               </div>
               <button className="brand" onClick={() => go(0)}>
                 Golden Egg
               </button>
               <div className="right">
                 <span>
-                  {demo
-                    ? "Browser demo · Mock data"
-                    : "Paper edition · Mock data"}
+                  {privateView
+                    ? "Private edition"
+                    : demo
+                      ? "Browser demo · Mock data"
+                      : "Paper edition · Mock data"}
                 </span>
-                <button
-                  onPointerEnter={demo ? prepareSimulation : undefined}
-                  disabled={!allowedAdvance}
-                  onClick={() => act("advance")}
-                >
-                  {busy ? "Updating…" : "Next session"} <Icon n={10} />
-                </button>
+                {privateView ? (
+                  <button onClick={() => go(0)}>
+                    Paper edition <Icon n={10} />
+                  </button>
+                ) : (
+                  <button
+                    onPointerEnter={demo ? prepareSimulation : undefined}
+                    disabled={!allowedAdvance}
+                    onClick={() => act("advance")}
+                  >
+                    {busy ? "Updating…" : "Next session"} <Icon n={10} />
+                  </button>
+                )}
               </div>
             </div>
             <div className="mobilebar">
               <span>
-                {date(dates[t])} · No. {issue}
+                {privateView
+                  ? "Private edition · Kite"
+                  : date(dates[t]) + " · No. " + issue}
               </span>
               <button
                 aria-label="Navigation"
@@ -782,7 +800,9 @@ function Desk({ lab: L, set }: { lab: Lab; set: (v: Lab) => void }) {
               ))}
             </nav>
           </header>
-          <Tools paper={paper} front={page === 0} go={go} open={open} />
+          {!privateView && (
+            <Tools paper={paper} front={page === 0} go={go} open={open} />
+          )}
           <section className={"edition page-" + page}>
             {page !== 0 && (
               <div className="title">
@@ -808,7 +828,7 @@ function Desk({ lab: L, set }: { lab: Lab; set: (v: Lab) => void }) {
                 </button>
               </div>
             )}
-            {mode !== "Normal" && (
+            {!privateView && mode !== "Normal" && (
               <div className="notice">
                 {mode} · New paper entries blocked. Values below are for
                 inspection only.<button onClick={() => go(9)}>Settings</button>
@@ -944,7 +964,10 @@ function Desk({ lab: L, set }: { lab: Lab; set: (v: Lab) => void }) {
               <div className="toolbar">
                 <button
                   aria-pressed={!privateView}
-                  onClick={() => showPrivate(false)}
+                  onClick={() => {
+                    history.replaceState(null, "", "/");
+                    showPrivate(false);
+                  }}
                 >
                   Paper ledger
                 </button>
@@ -1231,7 +1254,15 @@ function Desk({ lab: L, set }: { lab: Lab; set: (v: Lab) => void }) {
             {page === 8 && <Research key={L.revision} lab={L} />}
             {page === 9 && (
               <>
-                <KitePanel token={L.token} />
+                <button
+                  className="link"
+                  onClick={() => {
+                    go(5);
+                    showPrivate(true);
+                  }}
+                >
+                  Open my Zerodha portfolio →
+                </button>
                 <form
                   key={L.revision}
                   onSubmit={(e) => {
@@ -1317,8 +1348,14 @@ function Desk({ lab: L, set }: { lab: Lab; set: (v: Lab) => void }) {
           </section>
           <footer>
             <button onClick={() => go(0)}>Golden Egg</button>
-            <button onClick={() => window.print()}>Print / PDF</button>
-            <span>Fictional securities. Paper trading only.</span>
+            {!privateView && (
+              <button onClick={() => window.print()}>Print / PDF</button>
+            )}
+            <span>
+              {privateView
+                ? "Private snapshot · No orders"
+                : "Fictional securities. Paper trading only."}
+            </span>
             <button onClick={() => window.scrollTo(0, 0)}>Back to top ↑</button>
           </footer>
         </main>
@@ -1559,12 +1596,7 @@ if (typeof document !== "undefined")
 export { api, pc, cash, change, Stats };
 
 type KiteRow = AccountRow;
-type Snapshot = {
-  asOf: string;
-  holdings: KiteRow[];
-  positions: KiteRow[];
-  remaining: number;
-};
+type Snapshot = PortfolioSnapshot;
 function KitePanel({ token }: { token: string }) {
   const [snapshot, setSnapshot] = useState<Snapshot | null>(null);
   const [busy, setBusy] = useState(true);
@@ -1575,11 +1607,33 @@ function KitePanel({ token }: { token: string }) {
   );
   useEffect(() => {
     if (demo && location.hostname !== "egg0503.vercel.app") return;
-    if (location.hash.startsWith("#kite")) history.replaceState(null, "", "/");
+    history.replaceState(null, "", "/#kite");
+    let active = true;
+    const channel =
+      typeof BroadcastChannel !== "undefined"
+        ? new BroadcastChannel("egg-private")
+        : null;
+    if (channel)
+      channel.onmessage = () => {
+        active = false;
+        setBusy(false);
+        setSnapshot(null);
+        setMessage("Signed out in another tab.");
+      };
     api("kite/view", token)
-      .then(setSnapshot)
-      .catch((e) => setMessage(e.message))
-      .finally(() => setBusy(false));
+      .then((v) => {
+        if (active) setSnapshot(v);
+      })
+      .catch((e) => {
+        if (active) setMessage(e.message);
+      })
+      .finally(() => {
+        if (active) setBusy(false);
+      });
+    return () => {
+      active = false;
+      channel?.close();
+    };
   }, [token]);
   useEffect(() => {
     if (!snapshot) return;
@@ -1619,10 +1673,45 @@ function KitePanel({ token }: { token: string }) {
       {message && <p role="alert">{message}</p>}
       {snapshot ? (
         <>
-          <p>Snapshot taken {snapshot.asOf}. Session lasts up to 30 minutes.</p>
-          <PortfolioRead snapshot={snapshot} />
-          {table("Holdings", snapshot.holdings)}
-          {table("Open net positions", snapshot.positions)}
+          <p>
+            Retrieved {snapshot.asOf}. Prices can be delayed. Session lasts up
+            to 30 minutes.
+          </p>
+          {demo && (
+            <button
+              className="link"
+              disabled={busy}
+              onClick={async () => {
+                setBusy(true);
+                setMessage("");
+                try {
+                  const next = await api("kite/view", token);
+                  setSnapshot(next);
+                  if (!next) setMessage("Session expired. Sign in again.");
+                } catch (e) {
+                  setSnapshot(null);
+                  setMessage((e as Error).message);
+                } finally {
+                  setBusy(false);
+                }
+              }}
+            >
+              Refresh snapshot ↻
+            </button>
+          )}
+          {demo ? (
+            <Intelligence s={snapshot} />
+          ) : (
+            <PortfolioRead snapshot={snapshot} />
+          )}
+          <details>
+            <summary>
+              Source records · {snapshot.holdings.length} holdings ·{" "}
+              {snapshot.positions.length} open net positions
+            </summary>
+            {table("Holdings", snapshot.holdings)}
+            {table("Open net positions", snapshot.positions)}
+          </details>
           <button
             disabled={busy}
             onClick={async () => {
@@ -1630,6 +1719,11 @@ function KitePanel({ token }: { token: string }) {
               try {
                 await api("kite/clear", token);
                 setSnapshot(null);
+                if (typeof BroadcastChannel !== "undefined") {
+                  const c = new BroadcastChannel("egg-private");
+                  c.postMessage("clear");
+                  c.close();
+                }
                 setMessage("Snapshot cleared on this device.");
               } catch {
                 setMessage("Could not clear the snapshot. Retry.");
