@@ -1,5 +1,12 @@
 private/
 output/
+*.har
+*.pem
+*.key
+*.pfx
+*.sqlite*
+*.dump
+*.backup
 kite_personal.py
 *.test.mjs
 .env*

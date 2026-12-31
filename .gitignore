@@ -4,6 +4,14 @@ __pycache__/
 .env*
 private/
 data/
+output/
+*.pem
+*.key
+*.pfx
+*.sqlite*
+*.dump
+*.backup
+*.har
 *.log
 node_modules/
 public/fonts/*.otf

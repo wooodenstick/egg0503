@@ -88,6 +88,7 @@ test("owner-only Kite Personal session", async (t) => {
     403,
   );
   assert.equal((await req("view")).data, null);
+  assert.equal((await req("session")).data, null);
   assert.equal((await req("orders")).code, 400);
   const start = await req("start");
   const state = new URLSearchParams(
@@ -102,6 +103,9 @@ test("owner-only Kite Personal session", async (t) => {
   assert.equal(calls.length, 1);
   owner = "OWNER";
   const done = await req(null, start.cookie, url);
+  const access = await req("session", done.cookie);
+  assert.deepEqual(Object.keys(access.data), ["remaining"]);
+  assert.ok(access.data.remaining > 0 && access.data.remaining <= 1800);
   assert.equal(done.headers.Location, "/#kite");
   assert.match(done.headers["Set-Cookie"], /Secure; HttpOnly; SameSite=Lax/);
   assert.ok(!done.cookie.includes("temporary"));
@@ -117,6 +121,7 @@ test("owner-only Kite Personal session", async (t) => {
   );
   assert.equal((await req("clear", done.cookie)).cookie, "__Host-egg=");
   process.env.KITE_USER_ID = "CHANGED";
+  assert.equal((await req("session", done.cookie)).data, null);
   assert.equal((await req("view", done.cookie)).data, null);
   process.env.VERCEL_ENV = "preview";
   assert.equal((await req("view")).code, 403);

@@ -1,6 +1,6 @@
 # Golden Egg on Vercel
 
-The production address is https://egg0503.vercel.app. The paper edition is public and its ledger is per browser. Real holdings and positions are available only after signing in with the configured Zerodha account. The local model and local databases stay on the PC.
+The production address is https://egg0503.vercel.app. The production entry page checks the Kite owner session before mounting the edition. This is one authentication boundary using the existing broker, with no second identity provider. Static code and fictional simulation inputs remain public. Every portfolio response independently verifies the owner. The local model and databases stay on the PC.
 
 ## Owner setup
 
@@ -17,4 +17,10 @@ Briefing, Risk, Allocation, Thesis, Holdings and Decisions run on the production
 
 Use node --experimental-strip-types --test portfolio.test.mjs kite.test.mjs to test the calculations and API guards. After the web build, python check_private.py exercises an isolated fictional portfolio at two widths.
 
-Run node --test kite.test.mjs and npm run build:demo before deployment. The linked GitHub main branch deploys production. Verify the project and domain before using any CLI project link.
+## Ask Golden Egg
+
+Choose Ask from the private portfolio. A new conversation can recall earlier questions about the same security. Use a $TICKER for an unfamiliar listing. Add original dated summaries under Add a dated research note. The app labels them unverified and never opens their sources. A rule-based local provider handles holdings, concentration, due reviews, invalidation and conflicting evidence. Unsupported questions remain unanswered. No hosted chat, real recommendations, continuous monitoring or cross-device memory is enabled.
+
+Keep the app secret stable to retain the encrypted journal. Expired or cleared sessions return to the sign-in page. Signing out clears the cookie and notifies other tabs in the browser. It cannot revoke a previously copied cookie or the underlying broker token. Keep MFA enabled on the broker, GitHub and Vercel. This change does not adjust project membership, repository visibility, branch rules or older deployments.
+
+Run node --experimental-strip-types --test kite.test.mjs portfolio.test.mjs answer.test.mjs and npm run build:demo -- --private, then python check_private.py. Use the separate local simulation build without --private to run check_demo.py. Never deploy the unguarded static test output. The linked GitHub main branch deploys production. Verify the project and domain before using any CLI project link.

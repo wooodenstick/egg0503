@@ -96,5 +96,14 @@ const html = (await readFile("public/index.html", "utf8"))
     '<div id="root"></div>',
     () => '<div inert id="root">' + front + "</div>",
   );
-await writeFile("dist/index.html", html);
+// Production ships a sign-in page only. Public assets contain simulation code and fictional inputs.
+if (
+  process.env.VERCEL ||
+  process.env.EGG_GATE === "1" ||
+  process.argv.includes("--private")
+) {
+  const gate = await readFile("web/entry.html", "utf8");
+  await writeFile("dist/index.html", gate.replace("__APP__", bundleName));
+  await copyFile("web/entry.js", out + "entry.js");
+} else await writeFile("dist/index.html", html);
 await photos;

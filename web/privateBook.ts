@@ -25,7 +25,12 @@ export async function readBook(key: string) {
     bytes(cipher),
   );
   const book: Book = JSON.parse(new TextDecoder().decode(plain));
-  if (!Array.isArray(book.notes) || !Array.isArray(book.reviews)) throw Error();
+  if (
+    !Array.isArray(book.notes) ||
+    !Array.isArray(book.reviews) ||
+    (book.chats !== undefined && !Array.isArray(book.chats))
+  )
+    throw Error();
   return { book, raw };
 }
 export async function saveBook(

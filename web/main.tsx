@@ -1348,6 +1348,25 @@ function Desk({ lab: L, set }: { lab: Lab; set: (v: Lab) => void }) {
           </section>
           <footer>
             <button onClick={() => go(0)}>Golden Egg</button>
+            {demo && !privateView && (
+              <button
+                onClick={async () => {
+                  try {
+                    await api("kite/clear", L.token);
+                    if (typeof BroadcastChannel !== "undefined") {
+                      const channel = new BroadcastChannel("egg-private");
+                      channel.postMessage("clear");
+                      channel.close();
+                    }
+                    window.dispatchEvent(new Event("egg-signout"));
+                  } catch {
+                    M("Could not sign out. Please retry.");
+                  }
+                }}
+              >
+                Sign out
+              </button>
+            )}
             {!privateView && (
               <button onClick={() => window.print()}>Print / PDF</button>
             )}
@@ -1719,6 +1738,7 @@ function KitePanel({ token }: { token: string }) {
               try {
                 await api("kite/clear", token);
                 setSnapshot(null);
+                if (demo) window.dispatchEvent(new Event("egg-signout"));
                 if (typeof BroadcastChannel !== "undefined") {
                   const c = new BroadcastChannel("egg-private");
                   c.postMessage("clear");

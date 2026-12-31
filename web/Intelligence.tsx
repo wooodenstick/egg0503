@@ -10,6 +10,7 @@ import {
 } from "./portfolio";
 import { readBook, saveBook } from "./privateBook";
 import "./private.css";
+import { Ask } from "./Ask";
 
 const titles = [
   "Briefing",
@@ -18,6 +19,7 @@ const titles = [
   "Thesis",
   "Holdings",
   "Decisions",
+  "Ask",
 ];
 const money = (v: number | null | undefined) =>
   v == null
@@ -270,16 +272,18 @@ export function Intelligence({ s }: { s: PortfolioSnapshot }) {
   };
   const basis = r.value ? "reported value" : "reported cost";
   async function save(next: Book, msg: string) {
-    if (!store || !key || busy) return;
+    if (!store || !key || busy) return false;
     setBusy(true);
     try {
       const raw = await saveBook(key, next, store.raw);
       loaded({ book: next, raw });
       say(msg);
+      return true;
     } catch {
       say(
         "Could not save. Keep a copy of your text and refresh to check for newer entries or blocked browser storage.",
       );
+      return false;
     } finally {
       setBusy(false);
     }
@@ -921,7 +925,16 @@ export function Intelligence({ s }: { s: PortfolioSnapshot }) {
           )}
         </>
       )}
-      {(page === 3 || page === 5) && (
+      {page === 6 &&
+        (store ? (
+          <Ask book={book} snapshot={s} save={save} busy={busy} />
+        ) : (
+          <p>
+            Waiting for the encrypted journal. Check browser storage if it
+            cannot open.
+          </p>
+        ))}
+      {(page === 3 || page === 5 || page === 6) && (
         <small>
           Encrypted on this browser only. Clearing site data or changing the app
           secret can make records unavailable. Nothing here changes your Kite

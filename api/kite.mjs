@@ -166,9 +166,11 @@ export default async function kite(req, res) {
       return redirect("kite-error");
     }
   }
-  if (action !== "view") return send(400, null);
+  if (action !== "view" && action !== "session") return send(400, null);
   if (!session.token || session.owner !== owner || session.api_key !== api_key)
     return send(200, null);
+  if (action === "session")
+    return send(200, { remaining: session.exp - now() });
   try {
     const headers = { Authorization: "token " + api_key + ":" + session.token };
     const [holdings, positions, funds] = await Promise.all([

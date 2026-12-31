@@ -5,7 +5,7 @@
 }
 .pf-index {
   display: grid;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
+  grid-template-columns: repeat(7, minmax(0, 1fr));
   border-top: var(--heavy);
   margin-bottom: 36px;
 }
@@ -110,6 +110,11 @@
   cursor: pointer;
 }
 @media (max-width: 740px) {
+  .pf-index button:last-child {
+    grid-column: 1/-1;
+    flex-direction: row;
+    align-items: center;
+  }
   .pf-index {
     grid-template-columns: repeat(3, 1fr);
     margin-bottom: 22px;
@@ -126,5 +131,45 @@
   }
   .pf-line {
     font-size: 14px;
+  }
+}
+.ask {
+  max-width: 860px;
+}
+.ask .pf-grid {
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: baseline;
+}
+.ask :is(button, textarea) {
+  text-align: left;
+}
+.ask-topics {
+  display: grid;
+  gap: 14px;
+  margin: 22px 0;
+}
+.ask-topics button {
+  font-size: 17px;
+}
+.ask-entry {
+  border-top: var(--heavy);
+  padding: 25px 0;
+  overflow-wrap: anywhere;
+}
+.ask-entry h3 {
+  font-size: clamp(26px, 3vw, 44px);
+  margin: 18px 0;
+  line-height: 1.07;
+}
+.ask-entry p {
+  font-size: clamp(17px, 1.3vw, 21px);
+}
+.ask details {
+  margin-top: 16px;
+}
+@media (max-width: 600px) {
+  .ask .pf-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
   }
 }

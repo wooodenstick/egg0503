@@ -144,7 +144,28 @@ export type Review = {
   price: number | null;
   asOf: string;
 };
-export type Book = { notes: Thesis[]; reviews: Review[] };
+export type Exchange = {
+  id: string;
+  thread: string;
+  created: string;
+  question: string;
+  subject: string;
+  answer: string;
+  sources: string[];
+};
+export type ResearchNote = {
+  symbol: string;
+  published: string;
+  added: string;
+  source: string;
+  finding: string;
+};
+export type Book = {
+  notes: Thesis[];
+  reviews: Review[];
+  chats?: Exchange[];
+  research?: ResearchNote[];
+};
 export function checks(note: Thesis, quote: number | null, today: string) {
   const due = note.due <= today;
   const breached = quote != null && quote <= note.floor;

@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Golden Egg · Private edition</title>
+    <link rel="icon" href="/assets/mark.svg" />
+    <link rel="stylesheet" href="/assets/app.css" />
+    <style>
+      #lock {
+        width: min(92%, 1120px);
+        margin: 6vh auto;
+        color: #111;
+        font-family: "Inter Tight", Arial, sans-serif;
+      }
+      #lock h1 {
+        font-size: clamp(50px, 11vw, 160px);
+        line-height: 1;
+        letter-spacing: -0.065em;
+        margin: 16px 0 13vh;
+      }
+      #lock section {
+        border-top: 2px solid;
+        padding: 22px 0;
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 20px;
+      }
+      #lock p {
+        max-width: 36ch;
+        line-height: 1.35;
+      }
+      #lock button {
+        background: #111;
+        color: white;
+        padding: 14px 22px;
+        margin: 12px 0;
+        font-size: 17px;
+      }
+      @media (max-width: 640px) {
+        #lock section {
+          grid-template-columns: 1fr;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main id="lock">
+      <div class="eyebrow">Personal research · India</div>
+      <h1>Golden Egg</h1>
+      <section>
+        <h2>The private edition</h2>
+        <div>
+          <p id="status" role="status">Checking your session…</p>
+          <button id="enter" disabled>Sign in with Zerodha →</button>
+          <p>
+            Owner access only. Sign in on Kite. Golden Egg cannot place orders.
+          </p>
+        </div>
+      </section>
+    </main>
+    <div id="root" hidden></div>
+    <script defer src="/assets/entry.js" data-app="__APP__"></script>
+  </body>
+</html>
