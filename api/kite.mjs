@@ -98,8 +98,11 @@ export default async function kite(req, res) {
     return send(403, null);
   if (!post && req.method !== "GET") return send(405, null);
   const env = (k) => process.env[k]?.trim();
-  const api_key = env("KITE_API_KEY"),
-    secret = env("KITE_API_SECRET"),
+  // New logins must never replace the original journal derivation input.
+  const legacySecret = env("KITE_API_SECRET"),
+    alternate = Boolean(env("KITE_LOGIN_KEY") || env("KITE_LOGIN_SECRET")),
+    api_key = alternate ? env("KITE_LOGIN_KEY") : env("KITE_API_KEY"),
+    secret = alternate ? env("KITE_LOGIN_SECRET") : legacySecret,
     owner = env("KITE_USER_ID")?.toUpperCase();
   const action = req.body?.action;
   const cookie = (value, seconds) =>
@@ -115,7 +118,7 @@ export default async function kite(req, res) {
     cookie("", 0);
     return send(200, null);
   }
-  if (!api_key || !secret || !owner) {
+  if (!api_key || !secret || !owner || !legacySecret) {
     return post
       ? send(503, { detail: "Private access awaits Zerodha Personal setup." })
       : redirect("kite-error");
@@ -297,7 +300,7 @@ export default async function kite(req, res) {
           }
         : {}),
       journalKey: Buffer.from(
-        hkdfSync("sha256", secret, owner, origin + "/journal/v1", 32),
+        hkdfSync("sha256", legacySecret, owner, origin + "/journal/v1", 32),
       ).toString("base64"),
       balance: Number.isFinite(funds?.available?.live_balance)
         ? funds.available.live_balance

@@ -73,10 +73,17 @@ test("owner-only Kite Personal session", async (t) => {
       assert.equal(opts.method, "POST");
       return Response.json({
         status: "success",
-        data: { user_id: owner, api_key: "fixture", access_token: "temporary" },
+        data: {
+          user_id: owner,
+          api_key: opts.body.get("api_key"),
+          access_token: "temporary",
+        },
       });
     }
-    assert.equal(opts.headers.Authorization, "token fixture:temporary");
+    assert.equal(
+      opts.headers.Authorization,
+      "token " + (process.env.KITE_LOGIN_KEY || "fixture") + ":temporary",
+    );
     if (url.endsWith("/quote?i=NSE%3AEXAMPLE&i=NSE%3AABSENT"))
       return Response.json({
         status: "success",
@@ -191,6 +198,31 @@ test("owner-only Kite Personal session", async (t) => {
     view.data.journalKey,
   );
   assert.equal((await req("clear", done.cookie)).cookie, "__Host-egg=");
+  process.env.KITE_LOGIN_KEY = "replacement";
+  assert.equal((await req("start")).code, 503);
+  process.env.KITE_LOGIN_SECRET = "different-test-secret";
+  assert.equal((await req("session", done.cookie)).data, null);
+  const fresh = await req("start");
+  const options = new URL(fresh.data.url).searchParams;
+  assert.equal(options.get("api_key"), "replacement");
+  const swapped = await req(
+    null,
+    fresh.cookie,
+    "/kite/callback?status=success&request_token=two&" +
+      options.get("redirect_params"),
+  );
+  assert.equal(
+    (await req("view", swapped.cookie)).data.journalKey,
+    view.data.journalKey,
+  );
+  process.env.GOLDEN_EGG_JOURNAL_SECRET = "independent-test-value".repeat(3);
+  assert.equal(
+    (await req("view", swapped.cookie)).data.stableKey,
+    independent.stableKey,
+  );
+  delete process.env.KITE_LOGIN_KEY;
+  delete process.env.KITE_LOGIN_SECRET;
+  delete process.env.GOLDEN_EGG_JOURNAL_SECRET;
   process.env.KITE_USER_ID = "CHANGED";
   assert.equal((await req("session", done.cookie)).data, null);
   assert.equal((await req("view", done.cookie)).data, null);
