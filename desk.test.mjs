@@ -135,3 +135,12 @@ test("legacy key migration, rollback, conflict and passphrase recovery", async (
   await assert.rejects(recover(JSON.stringify(bad), pass));
   assert.deepEqual(merged(book, book).watch, book.watch);
 });
+import { window31 } from "./web/portfolio.ts";
+test("subscription review uses 31 Indian calendar dates including activation", () => {
+  assert.deepEqual(window31("2027-01-04", "2027-01-04"), {
+    index: 1,
+    end: "2027-02-03",
+  });
+  assert.equal(window31("2027-01-04", "2027-02-03").index, 31);
+  assert.equal(window31("2027-01-04", "2027-02-04").index, 32);
+});

@@ -394,7 +394,13 @@ export function Intelligence({
       <div hidden={!notebook}>
         {notebook && notice && <p role="status">{notice}</p>}
         {store ? (
-          <Journal book={book} busy={busy} save={save} stable={!!s.stableKey} />
+          <Journal
+            paid={!!s.historyEnabled}
+            book={book}
+            busy={busy}
+            save={save}
+            stable={!!s.stableKey}
+          />
         ) : (
           <p>
             Journal unavailable until unlocked. To restore after a key change,

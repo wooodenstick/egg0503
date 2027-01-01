@@ -21,6 +21,7 @@ function validate(book: Book) {
     "chats",
     "research",
     "investigations",
+    "trials",
   ] as const) {
     const list = book[field];
     if (list === undefined && field !== "notes" && field !== "reviews")
@@ -165,6 +166,7 @@ export function merged(a: Book, b: Book): Book {
     chats: join(a.chats, b.chats),
     research: join(a.research, b.research),
     investigations: join(a.investigations, b.investigations),
+    trials: join(a.trials, b.trials),
     watch: [...new Set([...(a.watch ?? []), ...(b.watch ?? [])])],
   };
 }

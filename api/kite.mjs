@@ -43,7 +43,7 @@ async function broker(path, options) {
     redirect: "error",
     signal: AbortSignal.timeout(10000),
   });
-  if (!r.ok) throw Error();
+  if (!r.ok) throw Object.assign(Error(), { http: r.status });
   const reply = await r.json();
   if (reply.status !== "success") throw Error();
   return reply.data;
@@ -172,7 +172,9 @@ export default async function kite(req, res) {
       return redirect("kite-error");
     }
   }
-  if (!["history", "market", "view", "session", "news"].includes(action))
+  if (
+    !["history", "quotes", "market", "view", "session", "news"].includes(action)
+  )
     return send(400, null);
   if (!session.token || session.owner !== owner || session.api_key !== api_key)
     return send(200, null);
@@ -180,6 +182,46 @@ export default async function kite(req, res) {
   if (action === "news" || action === "market") {
     const result = await (action === "news" ? news() : market());
     return send(200, session.exp > now() ? result : null);
+  }
+  if (action === "quotes") {
+    if (!historyEnabled) return send(403, null);
+    const names = req.body.symbols;
+    if (
+      !Array.isArray(names) ||
+      !names.length ||
+      names.length > 40 ||
+      names.some((x) => typeof x !== "string" || !/^[A-Z0-9&-]{1,24}$/.test(x))
+    )
+      return send(400, null);
+    const ids = [...new Set(names)];
+    const headers = { Authorization: "token " + api_key + ":" + session.token };
+    try {
+      const query = new URLSearchParams(ids.map((x) => ["i", "NSE:" + x]));
+      const data = await broker("/quote?" + query, { headers });
+      if (session.exp <= now()) return send(401, null);
+      const rows = ids.flatMap((symbol) => {
+        const q = data["NSE:" + symbol];
+        if (
+          !Number.isFinite(q?.last_price) ||
+          q.last_price <= 0 ||
+          !Number.isFinite(q.ohlc?.close) ||
+          q.ohlc.close <= 0
+        )
+          return [];
+        return [
+          {
+            symbol,
+            last: q.last_price,
+            previous: q.ohlc.close,
+            volume: Number.isSafeInteger(q.volume) ? q.volume : null,
+            stamp: typeof q.timestamp === "string" ? q.timestamp : null,
+          },
+        ];
+      });
+      return send(200, { rows, checked: new Date().toISOString() });
+    } catch (e) {
+      return send([401, 403, 429].includes(e.http) ? e.http : 502, null);
+    }
   }
   if (action === "history") {
     if (!historyEnabled) return send(403, null);
@@ -203,7 +245,7 @@ export default async function kite(req, res) {
         "/instruments/historical/" +
           token +
           "/day?from=" +
-          day(365) +
+          day(420) +
           "&to=" +
           day(1),
         { headers },
@@ -225,8 +267,8 @@ export default async function kite(req, res) {
           volume,
         ]),
       });
-    } catch {
-      return send(502, null);
+    } catch (e) {
+      return send([401, 403, 429].includes(e.http) ? e.http : 502, null);
     }
   }
   if (action === "session")

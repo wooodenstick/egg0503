@@ -12,6 +12,7 @@ import {
 import type { Book, PortfolioSnapshot } from "./portfolio";
 import { istDay } from "./Journal";
 import { Statement } from "./Statement";
+import { marketRequest } from "./kiteRead";
 const fmt = (x: number | null, d = 2) =>
   x == null ? "—" : x.toLocaleString("en-IN", { maximumFractionDigits: d });
 const pct = (n: number | null) =>
@@ -407,6 +408,108 @@ export function Research({
     .map((x) => ({ ...describe(x.bars), x }))
     .sort((a, b) => b.month - a.month);
   const sectors = [...new Set(rows.map((r) => r.x.sector).filter(Boolean))];
+  const names = [
+    ...new Set([
+      ...(book?.watch ?? []),
+      ...(s?.holdings
+        .filter((x) => x.venue === "NSE" && x.quantity > 0)
+        .map((x) => x.symbol) ?? []),
+    ]),
+  ];
+  const symbols = names
+    .filter((x) => /^[A-Z0-9&-]{1,24}$/.test(x))
+    .slice(0, 40);
+  const [status, report] = useState("");
+  const [snapshot, quotes] = useState<{
+    checked: string;
+    rows: {
+      symbol: string;
+      last: number;
+      previous: number;
+      volume: number | null;
+      stamp: string | null;
+    }[];
+  }>();
+  const controller = React.useRef<AbortController | null>(null);
+  React.useEffect(() => () => controller.current?.abort(), []);
+  const cutoff = () =>
+    new Date(Date.now() + 19800000 - 86400000).toISOString().slice(0, 10);
+  async function scan(history: boolean) {
+    const cancel = new AbortController();
+    controller.current = cancel;
+    const next = stocks.slice(),
+      missing: string[] = [];
+    let added = 0;
+    wait(true);
+    report("Checking NSE symbols…");
+    try {
+      if (!history) {
+        quotes(undefined);
+        const result = await marketRequest(
+          { action: "quotes", symbols },
+          cancel.signal,
+        );
+        quotes(result);
+        const absent = symbols.filter(
+          (y) => !result.rows.some((x: { symbol: string }) => x.symbol === y),
+        );
+        report(
+          result.rows.length +
+            " of " +
+            symbols.length +
+            " quotes received." +
+            (absent.length ? " Missing · " + absent.join(", ") : ""),
+        );
+        return;
+      }
+      for (const symbol of symbols) {
+        if (next.some((x) => x.symbol === symbol) || next.length >= 40)
+          continue;
+        report("Reading " + symbol + " · " + added + " added");
+        const result = await marketRequest(
+          { action: "history", symbol },
+          cancel.signal,
+        );
+        if (cancel.signal.aborted) break;
+        try {
+          const { bars } = readPrices(
+            "date,open,high,low,close,volume\n" + result.bars.join("\n"),
+            cutoff(),
+          );
+          if (
+            Date.parse(cutoff()) - Date.parse(bars.at(-1)!.date) >
+            5 * 86400000
+          )
+            throw Error();
+          next.push({ symbol, sector: "", origin: "Kite NSE", bars });
+          update([...next]);
+          added++;
+        } catch {
+          missing.push(symbol);
+        }
+      }
+      report(
+        added +
+          " series added · " +
+          (symbols.length - added - missing.length) +
+          " skipped or already loaded." +
+          (missing.length
+            ? " Unavailable or incomplete · " + missing.join(", ")
+            : ""),
+      );
+    } catch (e) {
+      report(
+        (cancel.signal.aborted
+          ? "Stopped."
+          : e instanceof Error
+            ? e.message
+            : "Read failed.") + " Loaded series remain available.",
+      );
+    } finally {
+      controller.current = null;
+      wait(false);
+    }
+  }
   async function submit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const f = e.currentTarget,
@@ -432,16 +535,8 @@ export function Research({
         if (file.size > 1500000) throw Error();
         text = await file.text();
       } else if (s?.historyEnabled) {
-        const res = await fetch("/api/kite", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          cache: "no-store",
-          body: JSON.stringify({ action: "history", symbol }),
-        });
-        if (!res.ok) throw Error();
-        text =
-          "date,open,high,low,close,volume\n" +
-          (await res.json()).bars.join("\n");
+        const res = await marketRequest({ action: "history", symbol });
+        text = "date,open,high,low,close,volume\n" + res.bars.join("\n");
       } else throw Error();
       const cut = new Date(Date.now() + 19800000 - 86400000)
         .toISOString()
@@ -466,6 +561,74 @@ export function Research({
       <small>Research / On demand</small>
       <h2>Read the tape</h2>
       <Snapshot {...{ s, book }} />
+      <details open={!!s?.historyEnabled}>
+        <summary>
+          NSE watchlist · {symbols.length} of {names.length} symbols
+        </summary>
+        <p>
+          Notebook symbols first, followed by positive NSE holdings. Up to 40
+          distinct names. Check tickers against Kite before use. During the
+          experiment, run one scan on one device at a time.
+        </p>
+        <p>
+          {symbols.join(" · ") || "Add symbols in Notebook to prepare a scan."}
+        </p>
+        {s?.historyEnabled ? (
+          <>
+            <button
+              disabled={busy || !symbols.length}
+              onClick={() => scan(false)}
+            >
+              Read current quotes
+            </button>
+            <button
+              disabled={busy || !symbols.length}
+              onClick={() => scan(true)}
+            >
+              Load missing daily history
+            </button>
+            {busy && controller.current && (
+              <button onClick={() => controller.current?.abort()}>
+                Stop scan
+              </button>
+            )}
+            <p>
+              Quotes are snapshots. Daily history excludes today and stays in
+              this tab. Remove a series to request it again. For sector
+              comparisons, add securities individually with sector names.
+            </p>
+          </>
+        ) : (
+          <p>
+            Preview only. Paid market access is off. No quote or history request
+            has been sent from this control.
+          </p>
+        )}
+        <p role="status">{status}</p>
+        {snapshot && (
+          <>
+            <small>
+              Retrieved{" "}
+              {new Date(snapshot.checked).toLocaleString("en-IN", {
+                timeZone: "Asia/Kolkata",
+              })}{" "}
+              IST · check exchange times for stale prices
+            </small>
+            {snapshot.rows.map((x) => (
+              <div className="tickerline" key={x.symbol}>
+                <b>
+                  {x.symbol} · ₹{fmt(x.last)}
+                </b>
+                <span>
+                  {pct(100 * (x.last / x.previous - 1))} · volume{" "}
+                  {fmt(x.volume, 0)}
+                </span>
+                <span>{x.stamp ?? "Time unavailable"}</span>
+              </div>
+            ))}
+          </>
+        )}
+      </details>
       <p>
         Compare your own basket of securities. Each series stays in this tab
         until removed or reloaded. Use matching venues, price adjustments and

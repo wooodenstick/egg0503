@@ -35,7 +35,11 @@ const req = async (
         ...headers,
       },
       url,
-      body: { action, symbol },
+      body: {
+        action,
+        symbol,
+        symbols: action === "quotes" ? symbol : undefined,
+      },
     },
     res,
   );
@@ -73,6 +77,18 @@ test("owner-only Kite Personal session", async (t) => {
       });
     }
     assert.equal(opts.headers.Authorization, "token fixture:temporary");
+    if (url.endsWith("/quote?i=NSE%3AEXAMPLE&i=NSE%3AABSENT"))
+      return Response.json({
+        status: "success",
+        data: {
+          "NSE:EXAMPLE": {
+            last_price: 50,
+            ohlc: { close: 40 },
+            volume: 1000,
+            irrelevant: "excluded",
+          },
+        },
+      });
     if (url.endsWith("/quote/ltp?i=NSE%3AEXAMPLE"))
       return Response.json({
         status: "success",
@@ -107,6 +123,7 @@ test("owner-only Kite Personal session", async (t) => {
   assert.equal((await req("market")).data, null);
   assert.equal((await req("news")).data, null);
   assert.equal((await req("history")).data, null);
+  assert.equal((await req("quotes")).data, null);
   assert.equal((await req("session")).data, null);
   assert.equal((await req("orders")).code, 400);
   const start = await req("start");
@@ -129,8 +146,32 @@ test("owner-only Kite Personal session", async (t) => {
   assert.match(done.headers["Set-Cookie"], /Secure; HttpOnly; SameSite=Lax/);
   assert.ok(!done.cookie.includes("temporary"));
   const view = await req("view", done.cookie);
+  assert.equal((await req("quotes", done.cookie)).code, 403);
+  assert.equal(view.data.stableKey, undefined);
+  process.env.GOLDEN_EGG_JOURNAL_SECRET = "independent-test-value".repeat(3);
+  const independent = (await req("view", done.cookie)).data;
+  assert.notEqual(view.data.journalKey, independent.stableKey);
+  assert.equal(independent.journalKey, view.data.journalKey);
+  delete process.env.GOLDEN_EGG_JOURNAL_SECRET;
   assert.equal((await req("history", done.cookie)).code, 403);
   process.env.KITE_HISTORY = "1";
+  assert.equal(
+    (await req("quotes", done.cookie, undefined, {}, ["NSE:BAD"])).code,
+    400,
+  );
+  assert.equal(
+    (await req("quotes", done.cookie, undefined, {}, Array(41).fill("SAMPLE")))
+      .code,
+    400,
+  );
+  const quotes = await req("quotes", done.cookie, undefined, {}, [
+    "EXAMPLE",
+    "ABSENT",
+    "EXAMPLE",
+  ]);
+  assert.deepEqual(quotes.data.rows, [
+    { symbol: "EXAMPLE", last: 50, previous: 40, volume: 1000, stamp: null },
+  ]);
   assert.equal(
     (await req("history", done.cookie, undefined, {}, "bad name")).code,
     400,

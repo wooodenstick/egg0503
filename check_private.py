@@ -43,12 +43,22 @@ def run():
                         return route.fulfill(json=channels)
                     if route.request.post_data_json == {"action": "market"}:
                         return route.fulfill(json={})
+                    if route.request.post_data_json["action"] == "quotes":
+                        assert width == 1280 and route.request.post_data_json["symbols"] == ["SAMPLE"]
+                        return route.fulfill(json=dict(checked="2026-12-01T12:00:00Z",
+                            rows=[dict(symbol="SAMPLE",last=55,previous=54,volume=2500,stamp=None)]))
+                    if route.request.post_data_json["action"] == "history":
+                        assert width == 1280 and route.request.post_data_json["symbol"] == "SAMPLE"
+                        return route.fulfill(json=dict(bars=[
+                            [str(datetime.date.today()-datetime.timedelta(days=90-i)),50+i,52+i,50+i,51+i,300] for i in range(90)]))
                     assert route.request.post_data_json == {"action": "view"}
                     return route.fulfill(
                         json=dict(
                             asOf="test",
                             remaining=1200,
                             journalKey=base64.b64encode(bytes(32)).decode(),
+                            stableKey=base64.b64encode(bytes([1])*32).decode() if width==1280 else None,
+                            historyEnabled=width==1280,
                             balance=5000,
                             rawCash=4500,
                             holdings=[
@@ -84,6 +94,14 @@ def run():
                     if os.getenv("CHECK_SHOT"):
                         page.screenshot(path=str(Path(os.environ["TEMP"]) / f"egg-review-{width}.png"))
                 navigate("Research")
+                if width == 1280:
+                    page.get_by_text("Read current quotes",exact=True).click()
+                    page.get_by_text("1 of 1 quotes received.",exact=True).wait_for()
+                    page.get_by_text("Load missing daily history",exact=True).click()
+                    page.get_by_text("1 series added",exact=False).wait_for()
+                    page.get_by_text("Remove SAMPLE",exact=True).filter(visible=True).click()
+                else:
+                    assert page.get_by_text("Read current quotes",exact=True).count()==0
                 page.locator('[name="series"]').set_input_files(dict(
                     name="check.csv", mimeType="text/csv",
                     buffer=("date,open,high,low,close,volume\n"+"\n".join(

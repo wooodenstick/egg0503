@@ -15,7 +15,7 @@ Reviewed 1 January 2027. The production build is npm run build:live. Keep the re
 
 [Check subscription and current charges](https://support.zerodha.com/category/trading-and-markets/general-kite/kite-api/articles/what-are-the-charges-for-kite-apis) for the linked app. Keep the existing production callback https://egg0503.vercel.app/kite/callback. After activation set KITE_HISTORY to 1 in production and redeploy. Sign in again. Verify a liquid NSE symbol against the Kite daily chart for the prior completed session including date, open, close and volume. Confirm holidays and corporate actions before interpreting extremes. Remove the flag and redeploy to disable access.
 
-Only an owner request resolves the NSE symbol and reads up to 365 calendar days of completed prior daily candles. No tick storage, automatic orders or continuous background worker. API credentials stay server-side. No approval workflow can promote a research question into a live strategy in this edition.
+Only an owner request resolves the NSE symbol and reads up to 420 calendar days of completed prior daily candles. No tick storage, automatic orders or continuous background worker. API credentials stay server-side. No approval workflow can promote a research question into a live strategy in this edition.
 
 ## Private research release · 2 January 2027
 
@@ -33,3 +33,10 @@ Runtime availability is shown in Newsroom → Coverage. The production build is 
 2. Configure GOLDEN_EGG_JOURNAL_SECRET as an independent, securely generated, stable production secret of at least 32 random bytes, encoded as text. Keep a protected recovery copy. Deploy with unchanged Kite credentials. Never commit credentials. This optional setting is not created by a code deployment.
 3. On every browser with records, sign in and confirm the independent-key label, matching counts and the saved entries after reload. The v1 encrypted record is preserved as a local rollback copy when successfully migrating to v2. If a migration fails, stop and retain all copies. Keep the previous credential until complete. Do not roll back to v1-only software after migrating.
 4. Switch Kite credentials only after recovery is confirmed, then enable KITE_HISTORY and verify a sample date, opening price, high, low, close and volume against Kite. An unreadable journal is never silently reset. A verified backup can be imported into an empty profile by choosing Check recovery file and then Merge verified entries. Keep the original browser data intact.
+
+### Before paying for the 31-day experiment
+
+- Notebook shows the count of entries on the current browser. A browser without any records needs no recovery export. A locked or failed journal is not an empty one. Complete the independent key migration above before replacing the broker secret.
+- Research → NSE watchlist previews at most 40 distinct NSE names, taking notebook symbols first and then positive NSE holdings. After activation the two manual actions retrieve one batched quote snapshot or add missing histories. Existing studies remain unchanged. Run one device at a time. No streaming, order entry, scheduled jobs, market-wide data capture or automatic renewal actions.
+- Complete one small symbol check before running a basket. Use an active NSE security plus another in the same sector and a different comparator, verify the date and OHLCV, compare corporate action history, then exercise cancel, retry and unavailable names. History excludes the current Indian day. Do not use this as an exchange calendar.
+- After activation and migration, record the actual subscription start in Notebook. Freeze the starting list before evaluating. Log decisions and contrary evidence before outcomes. Review saved minutes, genuinely new information, missing data and failures using the same browser. Record zero-value days as well. The date counter does not start, verify, renew or cancel a subscription. The actual provider expiry controls billing.

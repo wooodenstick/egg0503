@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import { calendar } from "./calendar";
 import type { Book, Investigation } from "./portfolio";
+import { Experiment } from "./Experiment";
 import { backup, recover, merged } from "./privateBook";
 
 export const istDay = () =>
@@ -13,6 +14,7 @@ function count(b: Book) {
     (b.research?.length ?? 0) + " notes",
     (b.investigations?.length ?? 0) + " cases",
     (b.watch?.length ?? 0) + " watched",
+    (b.trials?.length ?? 0) + " experiment records",
   ].join(" · ");
 }
 type Props = {
@@ -25,6 +27,10 @@ function Recovery({ book, save, busy, stable }: Props) {
   const [status, say] = useState(""),
     [pending, set] = useState(false),
     [candidate, preview] = useState<Book>();
+  React.useEffect(() => {
+    say("");
+    preview(undefined);
+  }, [book]);
   async function run(f: HTMLFormElement, mode: string) {
     set(true);
     say("");
@@ -167,7 +173,7 @@ function Recovery({ book, save, busy, stable }: Props) {
     </section>
   );
 }
-export function Journal(props: Props) {
+export function Journal(props: Props & { paid: boolean }) {
   const { book, busy, save } = props;
   const [previous, revise] = useState<Investigation>(),
     [warning, warn] = useState("");
@@ -192,6 +198,20 @@ export function Journal(props: Props) {
     <section className="folio">
       <small>Private notes / On this browser</small>
       <h2>The notebook</h2>
+      <div className="endnote">
+        <b>
+          {Object.values(book).some((x) => Array.isArray(x) && x.length)
+            ? "Saved records found on this browser. Verify a current recovery file before switching keys."
+            : "No saved records on this browser. No backup needed here."}
+        </b>
+        <p>{count(book)}</p>
+        <small>
+          {props.stable
+            ? "Independent journal key enabled."
+            : "Still using the original Kite key."}{" "}
+          Check each browser and device separately.
+        </small>
+      </div>
       <p>
         {
           open.filter((x) => x.due <= today && x.action === "Investigate")
@@ -204,6 +224,7 @@ export function Journal(props: Props) {
         <summary>Backup & recovery</summary>
         <Recovery {...props} />
       </details>
+      <Experiment {...props} />
       <details>
         <summary>Seven-day review and reminders</summary>
         <p>

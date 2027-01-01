@@ -1,5 +1,6 @@
 import React, { useState } from "react";
 import { calendar } from "./calendar";
+import { marketRequest } from "./kiteRead";
 import {
   change,
   readPrices,
@@ -395,17 +396,11 @@ export function Market({
                       .trim()
                       .toUpperCase();
                     void analyse("NSE · " + symbol, async () => {
-                      const res = await fetch("/api/kite", {
-                        method: "POST",
-                        headers: { "Content-Type": "application/json" },
-                        body: JSON.stringify({ action: "history", symbol }),
-                        cache: "no-store",
+                      const res = await marketRequest({
+                        action: "history",
+                        symbol,
                       });
-                      if (!res.ok) throw Error();
-                      return (
-                        "date,open,close,volume\n" +
-                        (await res.json()).rows.join("\n")
-                      );
+                      return "date,open,close,volume\n" + res.rows.join("\n");
                     });
                   }}
                 >

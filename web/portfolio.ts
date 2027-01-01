@@ -170,6 +170,7 @@ export type ResearchNote = {
   finding: string;
 };
 export type Book = {
+  trials?: TrialEntry[];
   watch?: string[];
   investigations?: Investigation[];
   notes: Thesis[];
@@ -177,6 +178,23 @@ export type Book = {
   chats?: Exchange[];
   research?: ResearchNote[];
 };
+export type TrialEntry = {
+  id: string;
+  created: string;
+  start: string;
+  day: string;
+  minutes: number;
+  result: string;
+  reason: string;
+  symbols: string[];
+};
+export function window31(start: string, day: string) {
+  const first = Date.parse(start + "T00:00:00Z");
+  return {
+    index: 1 + (Date.parse(day + "T00:00:00Z") - first) / 86400000,
+    end: new Date(first + 30 * 86400000).toISOString().slice(0, 10),
+  };
+}
 export type Investigation = {
   id: string;
   symbol: string;
