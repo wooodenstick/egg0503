@@ -1,4 +1,5 @@
 import { market } from "../market-feed.mjs";
+import { news } from "../news-feed.mjs";
 import {
   createCipheriv,
   createDecipheriv,
@@ -171,11 +172,15 @@ export default async function kite(req, res) {
       return redirect("kite-error");
     }
   }
-  if (!["history", "market", "view", "session"].includes(action))
+  if (!["history", "market", "view", "session", "news"].includes(action))
     return send(400, null);
   if (!session.token || session.owner !== owner || session.api_key !== api_key)
     return send(200, null);
   const historyEnabled = process.env.KITE_HISTORY === "1";
+  if (action === "news" || action === "market") {
+    const result = await (action === "news" ? news() : market());
+    return send(200, session.exp > now() ? result : null);
+  }
   if (action === "history") {
     if (!historyEnabled) return send(403, null);
     const symbol = req.body.symbol;
@@ -205,9 +210,17 @@ export default async function kite(req, res) {
       );
       if (session.exp <= now() || !Array.isArray(candles)) throw Error();
       return send(200, {
-        rows: candles.map(([date, open, , , close, volume]) => [
+        rows: candles.map(([date, open, high, low, close, volume]) => [
           date.slice(0, 10),
           open,
+          close,
+          volume,
+        ]),
+        bars: candles.map(([date, open, high, low, close, volume]) => [
+          date.slice(0, 10),
+          open,
+          high,
+          low,
           close,
           volume,
         ]),
@@ -216,7 +229,6 @@ export default async function kite(req, res) {
       return send(502, null);
     }
   }
-  if (action === "market") return send(200, await market());
   if (action === "session")
     return send(200, { remaining: session.exp - now() });
   try {
@@ -229,6 +241,19 @@ export default async function kite(req, res) {
     if (session.exp <= now()) throw Error();
     return send(200, {
       historyEnabled,
+      ...(env("GOLDEN_EGG_JOURNAL_SECRET")?.length >= 32
+        ? {
+            stableKey: Buffer.from(
+              hkdfSync(
+                "sha256",
+                env("GOLDEN_EGG_JOURNAL_SECRET"),
+                owner,
+                origin + "/journal/v2",
+                32,
+              ),
+            ).toString("base64"),
+          }
+        : {}),
       journalKey: Buffer.from(
         hkdfSync("sha256", secret, owner, origin + "/journal/v1", 32),
       ).toString("base64"),

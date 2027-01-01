@@ -1,4 +1,5 @@
 import React, { useState } from "react";
+import { calendar } from "./calendar";
 import {
   change,
   readPrices,
@@ -346,6 +347,18 @@ export function Market({
               Selected announcements and scheduled releases, checked 1 January
               2027. Dates follow the issuing authority and can change.
             </p>
+            {upcoming.length > 0 && (
+              <button
+                className="save-dates"
+                onClick={() =>
+                  calendar(
+                    upcoming.map(([d, title]) => [d, title, "release-" + d]),
+                  )
+                }
+              >
+                Download upcoming dates · ICS ↓
+              </button>
+            )}
             {rows(upcoming)}
             <h3>Earlier dates</h3>
             {rows(past)}

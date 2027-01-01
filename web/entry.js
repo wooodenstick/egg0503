@@ -74,6 +74,7 @@
         document.body.append(script);
       }
       if (!document.hidden) reveal();
+      if (!document.hidden) window.dispatchEvent(new Event("egg-active"));
     } catch {
       root.hidden = true;
       box.hidden = false;

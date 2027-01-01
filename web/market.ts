@@ -2,13 +2,17 @@ export type Series = [string, number][];
 export type Feed = { usd: Series; inr: Series; oil: Series; release: string };
 export function selectFeed(prev: Feed, fresh: Partial<Feed>) {
   const fx = !!(
-    fresh.inr &&
-    fresh.usd &&
+    fresh.inr?.length &&
+    fresh.inr.length >= 22 &&
+    fresh.usd?.length === fresh.inr.length &&
+    fresh.usd.every(([d], i) => fresh.inr![i][0] === d) &&
     fresh.inr.at(-1)![0] >= prev.inr.at(-1)![0]
   );
   const stocks = !!(
-    fresh.oil &&
+    fresh.oil?.length &&
+    fresh.oil.length >= 22 &&
     fresh.release &&
+    fresh.release >= prev.release &&
     fresh.oil.at(-1)![0] >= prev.oil.at(-1)![0]
   );
   return {
@@ -76,8 +80,10 @@ export function response(series: Series, event: string) {
 
 export function readPrices(text: string, today: string) {
   const [head, ...lines] = text.trim().split(/\r?\n/);
+  const wide = head.trim().toLowerCase() === "date,open,high,low,close,volume";
+  const bars: Bar[] = [];
   if (
-    head.trim().toLowerCase() !== "date,open,close,volume" ||
+    (!wide && head.trim().toLowerCase() !== "date,open,close,volume") ||
     lines.length < 22 ||
     lines.length > 10000
   )
@@ -86,25 +92,39 @@ export function readPrices(text: string, today: string) {
     volume: Series = [];
   let open = 0;
   for (const line of lines) {
-    const [date, a, b, c, ...extra] = line.trim().split(",");
+    const cols = line.trim().split(",");
+    const [date, a] = cols,
+      [b, c, ...extra] = cols.slice(wide ? 4 : 2);
+    const high = wide ? Number(cols[2]) : null,
+      low = wide ? Number(cols[3]) : null;
     if (
       extra.length ||
       !/^\d{4}-\d\d-\d\d$/.test(date) ||
       date > today ||
       new Date(date).toISOString().slice(0, 10) !== date ||
       date <= (close.at(-1)?.[0] ?? "") ||
-      ![a, b, c].every(
+      !(wide ? cols.slice(1) : [a, b, c]).every(
         (n) =>
           /^\d+(\.\d+)?$/.test(n) &&
           Number(n) > 0 &&
           Number.isFinite(Number(n)),
       ) ||
-      !Number.isSafeInteger(+c)
+      !Number.isSafeInteger(+c) ||
+      (wide && (high! < Math.max(+a, +b) || low! > Math.min(+a, +b)))
     )
       throw Error();
     close.push([date, +b]);
     volume.push([date, +c]);
     open = +a;
+    bars.push({ date, open, high, low, close: +b, volume: +c });
   }
-  return { close, volume, gap: change(open, close.at(-2)![1]) };
+  return { bars, close, volume, gap: change(open, close.at(-2)![1]) };
 }
+export type Bar = {
+  date: string;
+  open: number;
+  high: number | null;
+  low: number | null;
+  close: number;
+  volume: number;
+};

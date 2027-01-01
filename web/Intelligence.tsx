@@ -11,6 +11,7 @@ import {
 import { readBook, saveBook } from "./privateBook";
 import "./private.css";
 import { Ask } from "./Ask";
+import { Journal } from "./Journal";
 
 const titles = [
   "Briefing",
@@ -198,7 +199,15 @@ function Plan({
     </>
   );
 }
-export function Intelligence({ s }: { s: PortfolioSnapshot }) {
+export function Intelligence({
+  s,
+  notebook = false,
+  onBook,
+}: {
+  s: PortfolioSnapshot;
+  notebook?: boolean;
+  onBook?: (b: Book) => void;
+}) {
   const r = report(s),
     leader = r.weights[0];
   const [page, open] = useState(0),
@@ -214,9 +223,12 @@ export function Intelligence({ s }: { s: PortfolioSnapshot }) {
   useEffect(() => {
     if (!key) return;
     let active = true;
-    readBook(key)
+    readBook(key, s.stableKey)
       .then((x) => {
-        if (active) loaded(x);
+        if (active) {
+          loaded(x);
+          onBook?.(x.book);
+        }
       })
       .catch(() => {
         if (active)
@@ -227,7 +239,7 @@ export function Intelligence({ s }: { s: PortfolioSnapshot }) {
     return () => {
       active = false;
     };
-  }, [key]);
+  }, [key, s.stableKey]);
   const book = store?.book ?? { notes: [], reviews: [] };
   const line = r.weights.find((x) => x.id === selected) ?? leader;
   const current = book.notes.find((n) => n.security === line?.id);
@@ -275,8 +287,9 @@ export function Intelligence({ s }: { s: PortfolioSnapshot }) {
     if (!store || !key || busy) return false;
     setBusy(true);
     try {
-      const raw = await saveBook(key, next, store.raw);
+      const raw = await saveBook(key, next, store.raw, s.stableKey);
       loaded({ book: next, raw });
+      onBook?.(next);
       say(msg);
       return true;
     } catch {
@@ -295,6 +308,7 @@ export function Intelligence({ s }: { s: PortfolioSnapshot }) {
       v = (k: string) => String(f.get(k) ?? "").trim();
     const id = crypto.randomUUID(),
       budget = Number(v("budget")),
+      realised = Number(v("realised")),
       floor = Number(v("floor"));
     if (
       !v("caseFor") ||
@@ -302,6 +316,7 @@ export function Intelligence({ s }: { s: PortfolioSnapshot }) {
       !v("invalid") ||
       (current && !v("revision")) ||
       !(budget > 0 && floor > 0) ||
+      !(Number.isFinite(realised) && realised >= (current?.realised ?? 0)) ||
       (current && budget > current.budget)
     ) {
       say(
@@ -323,6 +338,7 @@ export function Intelligence({ s }: { s: PortfolioSnapshot }) {
       revision: v("revision"),
       floor,
       budget,
+      realised,
       price: line.last ?? null,
       quantity: line.quantity,
       asOf: s.asOf,
@@ -374,573 +390,614 @@ export function Intelligence({ s }: { s: PortfolioSnapshot }) {
     );
   };
   return (
-    <section className="pf">
-      <div className="pf-index">
-        {titles.map((t, i) => (
-          <button key={t} onClick={() => go(i)} aria-pressed={page === i}>
-            <small>0{i + 1}</small>
-            {t}
-          </button>
-        ))}
-      </div>
-      {notice && <p role="status">{notice}</p>}
-      {r.issue && (
-        <p role="alert">
-          Weights paused. Verify duplicate symbols, quantities and average
-          prices against Kite.
-        </p>
-      )}
-      {page > 0 && page < 5 && line && (
-        <label className="pf-select">
-          Holding under review
-          <select
-            value={line.id}
-            onChange={(e) => {
-              pick(e.target.value);
-              say("");
-            }}
-          >
-            {r.weights.map((x, i) => (
-              <option key={i} value={x.id}>
-                {x.symbol} · {x.venue} · {x.product}
-              </option>
-            ))}
-          </select>
-        </label>
-      )}
-      {page === 0 && (
-        <>
-          <span className="eyebrow">The private edition</span>
-          <h2>
-            {leader && r.base
-              ? leader.symbol +
-                " accounts for " +
-                pct(leader.weight) +
-                " of " +
-                basis +
-                "."
-              : r.issue
-                ? "The figures need a second look."
-                : "No positive holding quantities to analyse."}
-          </h2>
-          <Facts
-            items={[
-              ["Holdings at cost", paise(r.total)],
-              ["Reported value", paise(r.value)],
-              [
-                "Value less cost",
-                r.total && r.value ? paise(r.value - r.total) : "Unavailable",
-              ],
-              ["Available balance", money(s.balance)],
-            ]}
-          />
-          <div className="pf-grid">
-            <div>
-              <h3>What deserves attention</h3>
-              <p>
-                {r.weights.length === 1
-                  ? "The account holds one security with recorded cost. Its underlying investments may be diversified."
-                  : r.weights.length > 1 && r.base
-                    ? "The largest two account for " +
-                      pct(
-                        r.weights
-                          .slice(0, 2)
-                          .reduce((a, x) => a + x.weight!, 0),
-                      ) +
-                      " of " +
-                      basis +
-                      "."
-                    : "Confirm that holdings and unsettled deliveries agree with Kite."}
-              </p>
-              <p>
-                {r.long} long and {r.short} short net positions.{" "}
-                {r.overlaps
-                  ? r.overlaps +
-                    " holding symbols also appear in positions. Review them separately."
-                  : "No matching open position symbols."}
-              </p>
-              <button className="link" onClick={() => go(1)}>
-                Read the risk assessment →
-              </button>
-            </div>
-            <div>
-              <h3>On the review list</h3>
-              {store ? (
-                <>
-                  <p>
-                    {missing.length} holdings without a written thesis ·{" "}
-                    {due.length} reviews due ·{" "}
-                    {book.notes.length - evaluated.size} decisions awaiting
-                    evaluation.
-                  </p>
-                  {due.map((n) => (
-                    <button
-                      key={n.id}
-                      onClick={() => {
-                        choose(n.id);
-                        go(5);
-                      }}
-                    >
-                      {n.symbol} · Review due {date(n.due)} →
-                    </button>
-                  ))}
-                  {missing.length > 0 && (
-                    <button
-                      className="link"
-                      onClick={() => {
-                        pick(missing[0].id);
-                        go(3);
-                      }}
-                    >
-                      Write a thesis for {missing[0].symbol} →
-                    </button>
-                  )}
-                </>
-              ) : (
-                <p>Private journal unavailable in this session.</p>
-              )}
-              {latest
-                .filter((n) => {
-                  const c = checks(n, quote(n), today());
-                  return c.breached || c.over;
-                })
-                .map((n) => (
-                  <div key={n.id}>
-                    <strong>{n.symbol}</strong>
-                    {position(n)}
-                  </div>
-                ))}
-            </div>
-          </div>
-        </>
-      )}
-      {page === 1 && (
-        <>
-          <h2>Where the exposure sits</h2>
-          <Facts
-            items={[
-              ["Largest weight", pct(leader?.weight ?? null)],
-              ["Effective holdings", r.effective?.toFixed(2) ?? "Unavailable"],
-              ["Pending rows", r.pending],
-              [
-                "Pledged rows",
-                s.holdings.some((x) => x.pledged == null)
-                  ? "Unknown"
-                  : r.pledged,
-              ],
-            ]}
-          />
+    <>
+      <div hidden={!notebook}>
+        {notebook && notice && <p role="status">{notice}</p>}
+        {store ? (
+          <Journal book={book} busy={busy} save={save} stable={!!s.stableKey} />
+        ) : (
           <p>
-            Weights use {basis}. Effective holdings is the number of equally
-            weighted holdings with the same concentration. It cannot measure
-            correlation, fund overlap or sector exposure.
+            Journal unavailable until unlocked. To restore after a key change,
+            use an empty browser profile with your encrypted backup. Keep the
+            original browser data intact.
           </p>
-          {r.weights.map((x, i) => (
-            <button
-              className="pf-line"
-              key={i}
-              onClick={() => {
-                pick(x.id);
-                go(4);
-              }}
-            >
-              <span>
-                {x.symbol} · {x.venue}
-              </span>
-              <span>{paise(r.value ? x.mark : x.cost)}</span>
-              <strong>{pct(x.weight)}</strong>
-              <i
-                style={{ width: pct(x.weight) === "—" ? "0" : pct(x.weight) }}
-              />
+        )}
+      </div>
+      <section className="pf" hidden={notebook}>
+        <div className="pf-index">
+          {titles.map((t, i) => (
+            <button key={t} onClick={() => go(i)} aria-pressed={page === i}>
+              <small>0{i + 1}</small>
+              {t}
             </button>
           ))}
-          {line && r.base && (
+        </div>
+        {!notebook && notice && <p role="status">{notice}</p>}
+        {r.issue && (
+          <p role="alert">
+            Weights paused. Verify duplicate symbols, quantities and average
+            prices against Kite.
+          </p>
+        )}
+        {page > 0 && page < 5 && line && (
+          <label className="pf-select">
+            Holding under review
+            <select
+              value={line.id}
+              onChange={(e) => {
+                pick(e.target.value);
+                say("");
+              }}
+            >
+              {r.weights.map((x, i) => (
+                <option key={i} value={x.id}>
+                  {x.symbol} · {x.venue} · {x.product}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+        {page === 0 && (
+          <>
+            <span className="eyebrow">The private edition</span>
+            <h2>
+              {leader && r.base
+                ? leader.symbol +
+                  " accounts for " +
+                  pct(leader.weight) +
+                  " of " +
+                  basis +
+                  "."
+                : r.issue
+                  ? "The figures need a second look."
+                  : "No positive holding quantities to analyse."}
+            </h2>
+            <Facts
+              items={[
+                ["Holdings at cost", paise(r.total)],
+                ["Reported value", paise(r.value)],
+                [
+                  "Value less cost",
+                  r.total && r.value ? paise(r.value - r.total) : "Unavailable",
+                ],
+                ["Available balance", money(s.balance)],
+              ]}
+            />
             <div className="pf-grid">
               <div>
-                <h3>Stress one holding</h3>
-                <label>
-                  {line.symbol} · {shock}% from{" "}
-                  {r.value ? "reported price" : "average cost"}
-                  <input
-                    type="range"
-                    min="-50"
-                    max="50"
-                    value={shock}
-                    onChange={(e) => stress(+e.target.value)}
-                  />
-                </label>
-                <p aria-live="polite">
-                  With other holdings unchanged, the difference would be{" "}
-                  {paise(
-                    Math.round(
-                      ((r.value ? line.mark! : line.cost) * shock) / 100,
-                    ),
-                  )}
-                  , or {pct((line.weight! * shock) / 100)} of {basis}.
+                <h3>What deserves attention</h3>
+                <p>
+                  {r.weights.length === 1
+                    ? "The account holds one security with recorded cost. Its underlying investments may be diversified."
+                    : r.weights.length > 1 && r.base
+                      ? "The largest two account for " +
+                        pct(
+                          r.weights
+                            .slice(0, 2)
+                            .reduce((a, x) => a + x.weight!, 0),
+                        ) +
+                        " of " +
+                        basis +
+                        "."
+                      : "Confirm that holdings and unsettled deliveries agree with Kite."}
                 </p>
+                <p>
+                  {r.long} long and {r.short} short net positions.{" "}
+                  {r.overlaps
+                    ? r.overlaps +
+                      " holding symbols also appear in positions. Review them separately."
+                    : "No matching open position symbols."}
+                </p>
+                <button className="link" onClick={() => go(1)}>
+                  Read the risk assessment →
+                </button>
               </div>
               <div>
-                <h3>Outside this estimate</h3>
-                <p>
-                  Cash, T+1 quantities, open positions and costs are excluded. A
-                  gap can exceed a planned exit level. A price scenario cannot
-                  establish the probability of loss.
-                </p>
+                <h3>On the review list</h3>
+                {store ? (
+                  <>
+                    <p>
+                      {missing.length} holdings without a written thesis ·{" "}
+                      {due.length} reviews due ·{" "}
+                      {book.notes.length - evaluated.size} decisions awaiting
+                      evaluation.
+                    </p>
+                    {due.map((n) => (
+                      <button
+                        key={n.id}
+                        onClick={() => {
+                          choose(n.id);
+                          go(5);
+                        }}
+                      >
+                        {n.symbol} · Review due {date(n.due)} →
+                      </button>
+                    ))}
+                    {missing.length > 0 && (
+                      <button
+                        className="link"
+                        onClick={() => {
+                          pick(missing[0].id);
+                          go(3);
+                        }}
+                      >
+                        Write a thesis for {missing[0].symbol} →
+                      </button>
+                    )}
+                  </>
+                ) : (
+                  <p>Private journal unavailable in this session.</p>
+                )}
+                {latest
+                  .filter((n) => {
+                    const c = checks(n, quote(n), today());
+                    return c.breached || c.over;
+                  })
+                  .map((n) => (
+                    <div key={n.id}>
+                      <strong>{n.symbol}</strong>
+                      {position(n)}
+                    </div>
+                  ))}
               </div>
             </div>
-          )}
-        </>
-      )}
-      {page === 2 && <Plan key={line?.id} r={r} s={s} line={line} />}
-      {page === 3 && (
-        <>
-          <h2>What would change your mind?</h2>
-          {!line || r.issue ? (
+          </>
+        )}
+        {page === 1 && (
+          <>
+            <h2>Where the exposure sits</h2>
+            <Facts
+              items={[
+                ["Largest weight", pct(leader?.weight ?? null)],
+                [
+                  "Effective holdings",
+                  r.effective?.toFixed(2) ?? "Unavailable",
+                ],
+                ["Pending rows", r.pending],
+                [
+                  "Pledged rows",
+                  s.holdings.some((x) => x.pledged == null)
+                    ? "Unknown"
+                    : r.pledged,
+                ],
+              ]}
+            />
             <p>
-              A holding with a verified cost row is needed to record a plan.
+              Weights use {basis}. Effective holdings is the number of equally
+              weighted holdings with the same concentration. It cannot measure
+              correlation, fund overlap or sector exposure.
             </p>
-          ) : !store ? (
-            <p>Journal unavailable. Check browser storage and sign in again.</p>
-          ) : (
-            <>
-              {current && (
-                <>
-                  <h3>
-                    {current.decision} · {date(current.created)}
-                  </h3>
-                  {position(current)}
-                  <p>
-                    Original quantity for this version · {current.quantity}.
-                    Distance to the floor at the latest snapshot ·{" "}
-                    {money(checks(current, quote(current), today()).downside)}.
-                    Gaps and costs can increase losses.
-                  </p>
-                </>
-              )}
-              <form
-                key={current?.id ?? line.id}
-                onSubmit={track}
-                autoComplete="off"
+            {r.weights.map((x, i) => (
+              <button
+                className="pf-line"
+                key={i}
+                onClick={() => {
+                  pick(x.id);
+                  go(4);
+                }}
               >
+                <span>
+                  {x.symbol} · {x.venue}
+                </span>
+                <span>{paise(r.value ? x.mark : x.cost)}</span>
+                <strong>{pct(x.weight)}</strong>
+                <i
+                  style={{ width: pct(x.weight) === "—" ? "0" : pct(x.weight) }}
+                />
+              </button>
+            ))}
+            {line && r.base && (
+              <div className="pf-grid">
+                <div>
+                  <h3>Stress one holding</h3>
+                  <label>
+                    {line.symbol} · {shock}% from{" "}
+                    {r.value ? "reported price" : "average cost"}
+                    <input
+                      type="range"
+                      min="-50"
+                      max="50"
+                      value={shock}
+                      onChange={(e) => stress(+e.target.value)}
+                    />
+                  </label>
+                  <p aria-live="polite">
+                    With other holdings unchanged, the difference would be{" "}
+                    {paise(
+                      Math.round(
+                        ((r.value ? line.mark! : line.cost) * shock) / 100,
+                      ),
+                    )}
+                    , or {pct((line.weight! * shock) / 100)} of {basis}.
+                  </p>
+                </div>
+                <div>
+                  <h3>Outside this estimate</h3>
+                  <p>
+                    Cash, T+1 quantities, open positions and costs are excluded.
+                    A gap can exceed a planned exit level. A price scenario
+                    cannot establish the probability of loss.
+                  </p>
+                </div>
+              </div>
+            )}
+          </>
+        )}
+        {page === 2 && <Plan key={line?.id} r={r} s={s} line={line} />}
+        {page === 3 && (
+          <>
+            <h2>What would change your mind?</h2>
+            {!line || r.issue ? (
+              <p>
+                A holding with a verified cost row is needed to record a plan.
+              </p>
+            ) : !store ? (
+              <p>
+                Journal unavailable. Check browser storage and sign in again.
+              </p>
+            ) : (
+              <>
+                {current && (
+                  <>
+                    <h3>
+                      {current.decision} · {date(current.created)}
+                    </h3>
+                    {position(current)}
+                    <p>
+                      Original quantity for this version · {current.quantity}.
+                      Distance to the floor at the latest snapshot ·{" "}
+                      {money(checks(current, quote(current), today()).downside)}
+                      . Gaps and costs can increase losses.
+                    </p>
+                  </>
+                )}
+                <form
+                  key={current?.id ?? line.id}
+                  onSubmit={track}
+                  autoComplete="off"
+                >
+                  <div className="pf-grid">
+                    <div>
+                      <label>
+                        Decision
+                        <select
+                          name="decision"
+                          defaultValue={current?.decision}
+                        >
+                          {[
+                            "Monitor",
+                            "Hold",
+                            "Consider adding",
+                            "Consider reducing",
+                            "Reassess exit",
+                            "Wait",
+                          ].map((x) => (
+                            <option key={x}>{x}</option>
+                          ))}
+                        </select>
+                      </label>
+                      {promptField(
+                        "caseFor",
+                        "What evidence supports the thesis?",
+                        current?.caseFor,
+                      )}
+                      {promptField(
+                        "against",
+                        "Strongest opposing evidence and why the case survives",
+                        current?.against,
+                      )}
+                      {promptField(
+                        "invalid",
+                        "What business or market evidence invalidates it?",
+                        current?.invalid,
+                      )}
+                    </div>
+                    <div>
+                      <label>
+                        Price floor · ₹
+                        <input
+                          name="floor"
+                          type="number"
+                          min="0.01"
+                          step="0.01"
+                          defaultValue={current?.floor}
+                          required
+                        />
+                      </label>
+                      <label>
+                        Risk budget · ₹
+                        <input
+                          name="budget"
+                          type="number"
+                          min="0.01"
+                          step="0.01"
+                          max={current?.budget}
+                          defaultValue={current?.budget}
+                          required
+                        />
+                      </label>
+                      <label>
+                        Cumulative realised loss · ₹
+                        <input
+                          type="number"
+                          min={current?.realised ?? 0}
+                          step="0.01"
+                          name="realised"
+                          defaultValue={current?.realised ?? 0}
+                          required
+                        />
+                      </label>
+                      <label>
+                        Review date · India
+                        <input
+                          name="due"
+                          type="date"
+                          min={today()}
+                          required
+                          defaultValue={current?.due}
+                        />
+                      </label>
+                      {current &&
+                        promptField(
+                          "revision",
+                          "New evidence, reason for revision and reassessed risks",
+                        )}
+                      <p>
+                        Saving records your reasoning only. A floor is a review
+                        trigger. No orders or continuous monitoring.
+                      </p>
+                      <button className="dark" disabled={busy}>
+                        {current ? "Save revised thesis" : "Record decision"}
+                      </button>
+                    </div>
+                  </div>
+                </form>
+              </>
+            )}
+          </>
+        )}
+        {page === 4 && (
+          <>
+            <h2>What the evidence supports</h2>
+            {line && !r.issue ? (
+              <>
+                <Facts
+                  items={[
+                    ["Quantity", line.quantity],
+                    ["Average cost", money(line.average)],
+                    ["Last reported", money(line.last)],
+                    ["Kite P&L", money(line.pnl)],
+                  ]}
+                />
                 <div className="pf-grid">
                   <div>
+                    <h3>{line.symbol} · The case</h3>
+                    <p>
+                      {line.last
+                        ? "The reported price sits " +
+                          pct(Math.abs(line.last / line.average - 1)) +
+                          (line.last >= line.average ? " above" : " below") +
+                          " average cost."
+                        : "No usable price was supplied. Only cost and quantity can be checked."}{" "}
+                      {line.weight === 1
+                        ? "Every rupee of measured holding exposure depends on this security."
+                        : "Its weight is " +
+                          pct(line.weight) +
+                          " of " +
+                          basis +
+                          "."}
+                    </p>
+                    <p>
+                      {line.overlap
+                        ? "An open position shares this symbol. Direction and product must be reconciled before estimating net risk."
+                        : line.pending
+                          ? "Pending delivery makes settled quantity an incomplete picture."
+                          : line.pledged
+                            ? "Collateral is reported. Check its availability before assuming it can be sold."
+                            : "No pending delivery or matching open position was flagged."}
+                    </p>
+                  </div>
+                  <div>
+                    <h3>The strongest objection</h3>
+                    <p>
+                      {line.last == null
+                        ? "Without a dated price there is no return evidence."
+                        : line.last >= line.average
+                          ? "A gain since purchase cannot distinguish a durable improvement from a broad rally."
+                          : "A lower price can reflect deteriorating fundamentals. The original purchase price says little about fair value."}
+                    </p>
+                    <p>
+                      Check the latest filing, cash generation and relevant
+                      benchmark. For funds, inspect constituent weights and
+                      tracking difference. These inputs are absent from this
+                      snapshot.
+                    </p>
+                    {current ? (
+                      <>
+                        <p>Your invalidation test · {current.invalid}</p>
+                        {position(current)}
+                      </>
+                    ) : (
+                      <p>No written invalidation test on this browser.</p>
+                    )}
+                    <button className="link" onClick={() => go(3)}>
+                      Examine the thesis →
+                    </button>
+                  </div>
+                </div>
+                <p>
+                  Independent verdict · Insufficient evidence for a trade. Price
+                  direction alone cannot establish a cause or expected return.
+                </p>
+              </>
+            ) : (
+              <p>No reliable holding row available.</p>
+            )}
+          </>
+        )}
+        {page === 5 && (
+          <>
+            <h2>Was it a good decision?</h2>
+            <Facts
+              items={[
+                ["Recorded versions", book.notes.length],
+                ["Evaluated versions", evaluated.size],
+                ["Reviews", book.reviews.length],
+                [
+                  "Process gaps",
+                  book.reviews.filter((v) => v.process === "Rule missed")
+                    .length,
+                ],
+              ]}
+            />
+            {!entry ? (
+              <p>
+                Record a thesis to start an evaluation history. Closed holdings
+                remain available for review here.
+              </p>
+            ) : (
+              <>
+                <label>
+                  Original decision
+                  <select
+                    value={entry.id}
+                    onChange={(e) => {
+                      choose(e.target.value);
+                      say("");
+                    }}
+                  >
+                    {book.notes.map((n, i) => (
+                      <option value={n.id} key={n.id}>
+                        #{book.notes.length - i} · {n.symbol} · {n.decision} ·{" "}
+                        {date(n.created)}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <div className="pf-grid">
+                  <div>
+                    <h3>At the time</h3>
+                    <p>
+                      {entry.asOf} · {entry.quantity} units ·{" "}
+                      {money(entry.price)} per unit
+                    </p>
+                    <p>{entry.caseFor}</p>
+                    <p>Opposing case · {entry.against}</p>
+                    <p>Invalidation · {entry.invalid}</p>
+                    <p>
+                      Floor {money(entry.floor)} · Budget {money(entry.budget)}
+                      {" · Remaining after losses " +
+                        money(
+                          Math.max(0, entry.budget - (entry.realised ?? 0)),
+                        )}
+                    </p>
+                    {entry.revision && (
+                      <>
+                        <p>Revision · {entry.revision}</p>
+                        <button
+                          className="link"
+                          onClick={() => choose(entry.root)}
+                        >
+                          Read original decision →
+                        </button>
+                      </>
+                    )}
+                    {position(entry)}
+                    <p>
+                      {entry.price && quote(entry)
+                        ? "Unadjusted price change since the decision · " +
+                          pct(quote(entry)! / entry.price - 1) +
+                          ". Excludes corporate actions, cash flows and costs."
+                        : "No comparable price pair. Verify the outcome independently."}
+                    </p>
+                  </div>
+                  <form key={entry.id + book.reviews.length} onSubmit={review}>
+                    <h3>Review the process separately</h3>
                     <label>
-                      Decision
-                      <select name="decision" defaultValue={current?.decision}>
-                        {[
-                          "Monitor",
-                          "Hold",
-                          "Consider adding",
-                          "Consider reducing",
-                          "Reassess exit",
-                          "Wait",
-                        ].map((x) => (
-                          <option key={x}>{x}</option>
-                        ))}
+                      Thesis outcome
+                      <select name="result">
+                        <option>Unresolved</option>
+                        <option>Supported</option>
+                        <option>Invalidated</option>
+                      </select>
+                    </label>
+                    <label>
+                      Decision process
+                      <select name="process">
+                        <option>Unassessed</option>
+                        <option>Rules followed</option>
+                        <option>Rule missed</option>
                       </select>
                     </label>
                     {promptField(
-                      "caseFor",
-                      "What evidence supports the thesis?",
-                      current?.caseFor,
+                      "evidence",
+                      "What happened? Cite the evidence.",
                     )}
                     {promptField(
-                      "against",
-                      "Strongest opposing evidence and why the case survives",
-                      current?.against,
+                      "lesson",
+                      "What should be tested before the next decision?",
                     )}
-                    {promptField(
-                      "invalid",
-                      "What business or market evidence invalidates it?",
-                      current?.invalid,
-                    )}
-                  </div>
-                  <div>
-                    <label>
-                      Price floor · ₹
-                      <input
-                        name="floor"
-                        type="number"
-                        min="0.01"
-                        step="0.01"
-                        defaultValue={current?.floor}
-                        required
-                      />
-                    </label>
-                    <label>
-                      Risk budget · ₹
-                      <input
-                        name="budget"
-                        type="number"
-                        min="0.01"
-                        step="0.01"
-                        max={current?.budget}
-                        defaultValue={current?.budget}
-                        required
-                      />
-                    </label>
-                    <label>
-                      Review date · India
-                      <input
-                        name="due"
-                        type="date"
-                        min={today()}
-                        required
-                        defaultValue={current?.due}
-                      />
-                    </label>
-                    {current &&
-                      promptField(
-                        "revision",
-                        "New evidence, reason for revision and reassessed risks",
-                      )}
-                    <p>
-                      Saving records your reasoning only. A floor is a review
-                      trigger. No orders or continuous monitoring.
-                    </p>
                     <button className="dark" disabled={busy}>
-                      {current ? "Save revised thesis" : "Record decision"}
+                      Append review
                     </button>
-                  </div>
+                  </form>
                 </div>
-              </form>
-            </>
-          )}
-        </>
-      )}
-      {page === 4 && (
-        <>
-          <h2>What the evidence supports</h2>
-          {line && !r.issue ? (
-            <>
-              <Facts
-                items={[
-                  ["Quantity", line.quantity],
-                  ["Average cost", money(line.average)],
-                  ["Last reported", money(line.last)],
-                  ["Kite P&L", money(line.pnl)],
-                ]}
-              />
-              <div className="pf-grid">
-                <div>
-                  <h3>{line.symbol} · The case</h3>
-                  <p>
-                    {line.last
-                      ? "The reported price sits " +
-                        pct(Math.abs(line.last / line.average - 1)) +
-                        (line.last >= line.average ? " above" : " below") +
-                        " average cost."
-                      : "No usable price was supplied. Only cost and quantity can be checked."}{" "}
-                    {line.weight === 1
-                      ? "Every rupee of measured holding exposure depends on this security."
-                      : "Its weight is " +
-                        pct(line.weight) +
-                        " of " +
-                        basis +
-                        "."}
-                  </p>
-                  <p>
-                    {line.overlap
-                      ? "An open position shares this symbol. Direction and product must be reconciled before estimating net risk."
-                      : line.pending
-                        ? "Pending delivery makes settled quantity an incomplete picture."
-                        : line.pledged
-                          ? "Collateral is reported. Check its availability before assuming it can be sold."
-                          : "No pending delivery or matching open position was flagged."}
-                  </p>
-                </div>
-                <div>
-                  <h3>The strongest objection</h3>
-                  <p>
-                    {line.last == null
-                      ? "Without a dated price there is no return evidence."
-                      : line.last >= line.average
-                        ? "A gain since purchase cannot distinguish a durable improvement from a broad rally."
-                        : "A lower price can reflect deteriorating fundamentals. The original purchase price says little about fair value."}
-                  </p>
-                  <p>
-                    Check the latest filing, cash generation and relevant
-                    benchmark. For funds, inspect constituent weights and
-                    tracking difference. These inputs are absent from this
-                    snapshot.
-                  </p>
-                  {current ? (
-                    <>
-                      <p>Your invalidation test · {current.invalid}</p>
-                      {position(current)}
-                    </>
-                  ) : (
-                    <p>No written invalidation test on this browser.</p>
-                  )}
-                  <button className="link" onClick={() => go(3)}>
-                    Examine the thesis →
-                  </button>
-                </div>
-              </div>
-              <p>
-                Independent verdict · Insufficient evidence for a trade. Price
-                direction alone cannot establish a cause or expected return.
-              </p>
-            </>
+                <h3>Process and outcome</h3>
+                <p>
+                  Using the latest review of each decision, {lucky} supported
+                  cases had a missed rule and {disciplined} invalidated cases
+                  followed the plan.{" "}
+                  {lucky > 0
+                    ? "Check whether a favourable outcome is masking a process error. "
+                    : ""}
+                  {disciplined > 0
+                    ? "Review the assumption that failed before changing the rule. "
+                    : ""}
+                  These are self-assessments. Revisions of one thesis do not
+                  count as independent trades.
+                </p>
+                <h3>Lessons awaiting validation</h3>
+                <p>
+                  Reviews are observations. They never change rules,
+                  recommendations or risk limits automatically.
+                </p>
+                {book.reviews.map((v) => (
+                  <details key={v.id}>
+                    <summary>
+                      {book.notes.find((n) => n.id === v.entry)?.symbol} ·{" "}
+                      {date(v.created)} · {v.result} · {v.process}
+                    </summary>
+                    <p>
+                      {v.asOf} · {money(v.price)}
+                    </p>
+                    <p>{v.evidence}</p>
+                    <p>{v.lesson}</p>
+                    <button onClick={() => choose(v.entry)}>
+                      View recorded case
+                    </button>
+                  </details>
+                ))}
+              </>
+            )}
+          </>
+        )}
+        {page === 6 &&
+          (store ? (
+            <Ask book={book} snapshot={s} save={save} busy={busy} />
           ) : (
-            <p>No reliable holding row available.</p>
-          )}
-        </>
-      )}
-      {page === 5 && (
-        <>
-          <h2>Was it a good decision?</h2>
-          <Facts
-            items={[
-              ["Recorded versions", book.notes.length],
-              ["Evaluated versions", evaluated.size],
-              ["Reviews", book.reviews.length],
-              [
-                "Process gaps",
-                book.reviews.filter((v) => v.process === "Rule missed").length,
-              ],
-            ]}
-          />
-          {!entry ? (
             <p>
-              Record a thesis to start an evaluation history. Closed holdings
-              remain available for review here.
+              Waiting for the encrypted journal. Check browser storage if it
+              cannot open.
             </p>
-          ) : (
-            <>
-              <label>
-                Original decision
-                <select
-                  value={entry.id}
-                  onChange={(e) => {
-                    choose(e.target.value);
-                    say("");
-                  }}
-                >
-                  {book.notes.map((n, i) => (
-                    <option value={n.id} key={n.id}>
-                      #{book.notes.length - i} · {n.symbol} · {n.decision} ·{" "}
-                      {date(n.created)}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <div className="pf-grid">
-                <div>
-                  <h3>At the time</h3>
-                  <p>
-                    {entry.asOf} · {entry.quantity} units · {money(entry.price)}{" "}
-                    per unit
-                  </p>
-                  <p>{entry.caseFor}</p>
-                  <p>Opposing case · {entry.against}</p>
-                  <p>Invalidation · {entry.invalid}</p>
-                  <p>
-                    Floor {money(entry.floor)} · Budget {money(entry.budget)}
-                  </p>
-                  {entry.revision && (
-                    <>
-                      <p>Revision · {entry.revision}</p>
-                      <button
-                        className="link"
-                        onClick={() => choose(entry.root)}
-                      >
-                        Read original decision →
-                      </button>
-                    </>
-                  )}
-                  {position(entry)}
-                  <p>
-                    {entry.price && quote(entry)
-                      ? "Unadjusted price change since the decision · " +
-                        pct(quote(entry)! / entry.price - 1) +
-                        ". Excludes corporate actions, cash flows and costs."
-                      : "No comparable price pair. Verify the outcome independently."}
-                  </p>
-                </div>
-                <form key={entry.id + book.reviews.length} onSubmit={review}>
-                  <h3>Review the process separately</h3>
-                  <label>
-                    Thesis outcome
-                    <select name="result">
-                      <option>Unresolved</option>
-                      <option>Supported</option>
-                      <option>Invalidated</option>
-                    </select>
-                  </label>
-                  <label>
-                    Decision process
-                    <select name="process">
-                      <option>Unassessed</option>
-                      <option>Rules followed</option>
-                      <option>Rule missed</option>
-                    </select>
-                  </label>
-                  {promptField("evidence", "What happened? Cite the evidence.")}
-                  {promptField(
-                    "lesson",
-                    "What should be tested before the next decision?",
-                  )}
-                  <button className="dark" disabled={busy}>
-                    Append review
-                  </button>
-                </form>
-              </div>
-              <h3>Process and outcome</h3>
-              <p>
-                Using the latest review of each decision, {lucky} supported
-                cases had a missed rule and {disciplined} invalidated cases
-                followed the plan.{" "}
-                {lucky > 0
-                  ? "Check whether a favourable outcome is masking a process error. "
-                  : ""}
-                {disciplined > 0
-                  ? "Review the assumption that failed before changing the rule. "
-                  : ""}
-                These are self-assessments. Revisions of one thesis do not count
-                as independent trades.
-              </p>
-              <h3>Lessons awaiting validation</h3>
-              <p>
-                Reviews are observations. They never change rules,
-                recommendations or risk limits automatically.
-              </p>
-              {book.reviews.map((v) => (
-                <details key={v.id}>
-                  <summary>
-                    {book.notes.find((n) => n.id === v.entry)?.symbol} ·{" "}
-                    {date(v.created)} · {v.result} · {v.process}
-                  </summary>
-                  <p>
-                    {v.asOf} · {money(v.price)}
-                  </p>
-                  <p>{v.evidence}</p>
-                  <p>{v.lesson}</p>
-                  <button onClick={() => choose(v.entry)}>
-                    View recorded case
-                  </button>
-                </details>
-              ))}
-            </>
-          )}
-        </>
-      )}
-      {page === 6 &&
-        (store ? (
-          <Ask book={book} snapshot={s} save={save} busy={busy} />
-        ) : (
-          <p>
-            Waiting for the encrypted journal. Check browser storage if it
-            cannot open.
-          </p>
-        ))}
-      {(page === 3 || page === 5 || page === 6) && (
-        <small>
-          Encrypted on this browser only. Clearing site data or changing the app
-          secret can make records unavailable. Nothing here changes your Kite
-          account.
-        </small>
-      )}
-    </section>
+          ))}
+        {(page === 3 || page === 5 || page === 6) && (
+          <small>
+            Encrypted on this browser only. Clearing site data or changing the
+            app secret can make records unavailable. Nothing here changes your
+            Kite account.
+          </small>
+        )}
+      </section>
+    </>
   );
 }

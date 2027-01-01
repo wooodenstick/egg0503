@@ -54,6 +54,12 @@ export function analyse(holdings: AccountRow[], positions: AccountRow[]) {
 }
 
 export type PortfolioSnapshot = {
+  stableKey?: string;
+  context?: {
+    symbols: Record<string, string>;
+    edition: string;
+    headlines: string[];
+  };
   historyEnabled?: boolean;
   asOf: string;
   remaining: number;
@@ -131,6 +137,7 @@ export type Thesis = {
   revision: string;
   floor: number;
   budget: number;
+  realised?: number;
   price: number | null;
   quantity: number;
   asOf: string;
@@ -163,10 +170,26 @@ export type ResearchNote = {
   finding: string;
 };
 export type Book = {
+  watch?: string[];
+  investigations?: Investigation[];
   notes: Thesis[];
   reviews: Review[];
   chats?: Exchange[];
   research?: ResearchNote[];
+};
+export type Investigation = {
+  id: string;
+  symbol: string;
+  created: string;
+  due: string;
+  source: string;
+  event: string;
+  observed: string;
+  hypothesis: string;
+  against: string;
+  reject: string;
+  action: string;
+  supersedes?: string;
 };
 export function checks(note: Thesis, quote: number | null, today: string) {
   const due = note.due <= today;
@@ -177,6 +200,9 @@ export function checks(note: Thesis, quote: number | null, today: string) {
     due,
     breached,
     downside,
-    over: downside != null && downside > note.budget + 0.005,
+    over:
+      (note.realised ?? 0) >= note.budget ||
+      (downside != null &&
+        downside + (note.realised ?? 0) > note.budget + 0.005),
   };
 }

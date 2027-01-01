@@ -33,6 +33,9 @@ export const privateResearch: ResearchProvider = {
     const same = prior.find((x) => x.thread === thread);
     const symbols = new Set([
       "BSE",
+      ...Object.keys(s.context?.symbols ?? {}),
+      ...(book.watch ?? []),
+      ...(book.investigations ?? []).map((x) => x.symbol),
       ...s.holdings.map((x) => x.symbol),
       ...book.notes.map((n) => n.symbol),
       ...(book.research ?? []).map((n) => n.symbol),
@@ -61,6 +64,84 @@ export const privateResearch: ResearchProvider = {
       "Golden Egg policy · no approved live methods",
     ];
     const parts: string[] = [];
+    const observation = Object.hasOwn(s.context?.symbols ?? {}, subject)
+      ? s.context?.symbols[subject]
+      : undefined;
+    if (observation) {
+      parts.push(
+        "Research snapshot · " +
+          observation +
+          ". Verify adjustments, recency and sector-relative performance. This does not identify a catalyst.",
+      );
+      sources.push("Session research · " + subject);
+    }
+    const investigation = book.investigations?.find(
+      (x) => x.symbol === subject,
+    );
+    if (investigation) {
+      parts.push(
+        "Owner hypothesis, unverified · " +
+          trim(investigation.hypothesis) +
+          "\nObjection · " +
+          trim(investigation.against) +
+          "\nReject if · " +
+          trim(investigation.reject),
+      );
+      sources.push(
+        investigation.source + " · recorded " + investigation.created,
+      );
+    }
+    if (
+      s.context &&
+      /news|market|crude|oil|energy|policy|rates|feed|copper|announcement|catalyst|commodity/i.test(
+        q,
+      )
+    ) {
+      parts.push(
+        "Coverage · " +
+          s.context.edition +
+          ". Reading-only sources are excluded from answers.",
+      );
+      const keys = terms.filter(
+        (t) =>
+          t.length > 2 &&
+          ![
+            "HOW",
+            "THE",
+            "WHAT",
+            "ANY",
+            "NEWS",
+            "FOR",
+            "AND",
+            "WITH",
+            "TODAY",
+            "HAS",
+            "FROM",
+            "ABOUT",
+            "THIS",
+            "ARE",
+            "THERE",
+          ].includes(t),
+      );
+      const hits = s.context.headlines
+        .filter((line) => {
+          const title = words(line.split(" · ")[2] ?? "");
+          return security
+            ? title.includes(subject)
+            : keys.some((t) => title.includes(t));
+        })
+        .slice(0, 3);
+      if (hits.length) {
+        parts.push(
+          "Possible headline matches. Verify the original before attributing any move.\n" +
+            hits.join("\n"),
+        );
+        sources.push("First-party energy releases · keyword matches only");
+      } else
+        parts.push(
+          "No matching timed first-party release here. Coverage is incomplete.",
+        );
+    }
     const day = new Intl.DateTimeFormat("sv-SE", {
       timeZone: "Asia/Kolkata",
     }).format(new Date(now));
@@ -97,7 +178,7 @@ export const privateResearch: ResearchProvider = {
           parts.push(
             "For BSE Ltd, test whether transaction volumes and earnings quality support the price. Compare fee trends, competition from NSE and changes in derivatives rules against dated filings. There are no verified filings or news in this session.",
           );
-      } else
+      } else if (!observation)
         parts.push(
           "No verified valuation, price history or catalyst is available. Compare the latest filing with earlier expectations and check whether deteriorating cash generation contradicts the thesis.",
         );
@@ -169,6 +250,8 @@ export const privateResearch: ResearchProvider = {
             amount(note.floor) +
             " · budget " +
             amount(note.budget) +
+            " · remaining after realised loss " +
+            amount(Math.max(0, note.budget - (note.realised ?? 0))) +
             ". " +
             (holding?.last == null || holding.quantity !== note.quantity
               ? "Recheck quantity and price."

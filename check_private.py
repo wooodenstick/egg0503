@@ -5,9 +5,15 @@ from pathlib import Path
 import base64
 import re
 import json
+import os
+import subprocess
+import datetime
 
 
 def run():
+    channels = json.loads(subprocess.check_output(
+        ["node", "--input-type=module", "-e", "import {news} from './news-feed.mjs';console.log(JSON.stringify(await news()))"]
+    )) if os.getenv("CHECK_NEWS") else []
     with sync_playwright() as pw:
         browser = pw.chromium.launch(channel="msedge", headless=True)
         for width in (390, 1280):
@@ -33,6 +39,8 @@ def run():
                         return route.fulfill(
                             body="null", content_type="application/json"
                         )
+                    if route.request.post_data_json == {"action": "news"}:
+                        return route.fulfill(json=channels)
                     if route.request.post_data_json == {"action": "market"}:
                         return route.fulfill(json={})
                     assert route.request.post_data_json == {"action": "view"}
@@ -51,6 +59,7 @@ def run():
                                     quantity=20,
                                     average=50,
                                     last=55,
+                                    previousClose=54,
                                     pnl=100,
                                     pending=0,
                                     pledged=0,
@@ -65,6 +74,29 @@ def run():
 
             def visit():
                 page.goto("https://egg0503.vercel.app/#kite")
+                page.locator(".chapters").wait_for()
+                def navigate(name):
+                    page.locator(".desk").get_by_role("button",name=name,exact=True).click()
+                    assert page.evaluate("document.documentElement.scrollWidth<=innerWidth"), (width,name)
+                navigate("Newsroom")
+                if any(c["items"] for c in channels):
+                    page.locator(".dispatch h3 a").first.wait_for()
+                    if os.getenv("CHECK_SHOT"):
+                        page.screenshot(path=str(Path(os.environ["TEMP"]) / f"egg-review-{width}.png"))
+                navigate("Research")
+                page.locator('[name="series"]').set_input_files(dict(
+                    name="check.csv", mimeType="text/csv",
+                    buffer=("date,open,high,low,close,volume\n"+"\n".join(
+                    f"{datetime.date(2025,1,1)+datetime.timedelta(days=i)},{50+i},{52+i},{50+i},{51+i},200" for i in range(90))).encode()))
+                page.locator('form:has([name="series"]) [name="symbol"]').fill("SAMPLE")
+                page.get_by_text("Add series",exact=True).click()
+                page.locator(".metrics").wait_for()
+                assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
+                navigate("Notebook")
+                page.locator("[name=watch]").fill("SAMPLE")
+                page.get_by_text("Watch symbol",exact=True).click()
+                page.get_by_text("Watchlist saved.").wait_for()
+                navigate("Markets")
                 for i in range(6):
                     page.locator(".chapters button").nth(i).click()
                     assert page.evaluate("document.documentElement.scrollWidth<=innerWidth"), (width, i)
@@ -72,7 +104,7 @@ def run():
                 page.locator(".pf-index").wait_for()
 
             if Path("live-dist/assets/entry.js").exists() and "entry.js" in Path(
-                "dist/index.html"
+                "live-dist/index.html"
             ).read_text(encoding="utf-8"):
                 page.goto("https://egg0503.vercel.app/")
                 page.locator("#enter:enabled").wait_for()
@@ -110,7 +142,7 @@ def run():
                 field.fill("Synthetic rationale")
             page.locator("[name=floor]").fill("52")
             page.locator("[name=budget]").fill("70")
-            page.locator("[name=due]").fill("2035-01-01")
+            page.locator(".pf [name=due]").fill("2035-01-01")
             page.get_by_text("Record decision", exact=True).click()
             page.get_by_text("Save revised thesis").wait_for()
             assert page.locator("[name=budget]").get_attribute("max") == "70"
@@ -169,6 +201,17 @@ def run():
             section(6)
             page.locator(".ask-entry").first.wait_for()
             assert page.locator(".ask select option").count() == 2
+            page.locator(".desk").get_by_text("Notebook").click()
+            page.get_by_text("Backup & recovery").click()
+            for field in page.locator(".recovery input[type=password]").all():
+                field.fill("isolated test passphrase")
+            with page.expect_download() as saved:
+                page.get_by_text("Download encrypted journal").click()
+            recovery=saved.value.path()
+            assert "Remember BSE" not in recovery.read_text()
+            page.locator(".recovery input[type=file]").set_input_files(recovery)
+            page.get_by_text("Check recovery file").click()
+            page.get_by_text("Verified. This file matches",exact=False).wait_for()
             assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
             if "entry.js" in Path("live-dist/index.html").read_text(encoding="utf-8"):
                 page.get_by_role(
@@ -177,7 +220,7 @@ def run():
                 page.locator("#enter:enabled").wait_for()
                 assert not authenticated and page.locator(".ask-entry").count() == 0
             assert not errors, errors
-            print(width, "seven sections and encrypted history passed")
+            print(width, "news, research, notebook, seven portfolio sections and encrypted recovery passed")
             page.close()
         browser.close()
 
