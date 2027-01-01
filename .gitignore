@@ -25,3 +25,4 @@ dist/
 public/*.webp
 public/fonts/inter-tight-*
 public/fonts/Inter-Tight-LICENSE.txt
+live-dist/

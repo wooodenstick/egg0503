@@ -33,6 +33,8 @@ def run():
                         return route.fulfill(
                             body="null", content_type="application/json"
                         )
+                    if route.request.post_data_json == {"action": "market"}:
+                        return route.fulfill(json={})
                     assert route.request.post_data_json == {"action": "view"}
                     return route.fulfill(
                         json=dict(
@@ -57,15 +59,19 @@ def run():
                             positions=[],
                         )
                     )
-                return route.fulfill(path=str(Path("dist") / (url or "index.html")))
+                return route.fulfill(path=str(Path("live-dist") / (url or "index.html")))
 
             page.route("**/*", stub)
 
             def visit():
                 page.goto("https://egg0503.vercel.app/#kite")
+                for i in range(6):
+                    page.locator(".chapters button").nth(i).click()
+                    assert page.evaluate("document.documentElement.scrollWidth<=innerWidth"), (width, i)
+                page.get_by_role("button", name="Portfolio", exact=True).click()
                 page.locator(".pf-index").wait_for()
 
-            if Path("dist/assets/entry.js").exists() and "entry.js" in Path(
+            if Path("live-dist/assets/entry.js").exists() and "entry.js" in Path(
                 "dist/index.html"
             ).read_text(encoding="utf-8"):
                 page.goto("https://egg0503.vercel.app/")
@@ -164,7 +170,7 @@ def run():
             page.locator(".ask-entry").first.wait_for()
             assert page.locator(".ask select option").count() == 2
             assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
-            if "entry.js" in Path("dist/index.html").read_text(encoding="utf-8"):
+            if "entry.js" in Path("live-dist/index.html").read_text(encoding="utf-8"):
                 page.get_by_role(
                     "button", name="Sign out of Golden Egg", exact=True
                 ).click()

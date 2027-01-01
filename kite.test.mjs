@@ -3,7 +3,13 @@ import assert from "node:assert/strict";
 import kite from "./api/kite.mjs";
 const host = "egg0503.vercel.app",
   origin = "https://" + host;
-const req = async (action, cookie = "", url = "/api/kite", headers = {}) => {
+const req = async (
+  action,
+  cookie = "",
+  url = "/api/kite",
+  headers = {},
+  symbol,
+) => {
   const res = {
     headers: {},
     setHeader(k, v) {
@@ -29,7 +35,7 @@ const req = async (action, cookie = "", url = "/api/kite", headers = {}) => {
         ...headers,
       },
       url,
-      body: { action },
+      body: { action, symbol },
     },
     res,
   );
@@ -67,6 +73,16 @@ test("owner-only Kite Personal session", async (t) => {
       });
     }
     assert.equal(opts.headers.Authorization, "token fixture:temporary");
+    if (url.endsWith("/quote/ltp?i=NSE%3AEXAMPLE"))
+      return Response.json({
+        status: "success",
+        data: { "NSE:EXAMPLE": { instrument_token: 12 } },
+      });
+    if (url.includes("/instruments/historical/12/day?"))
+      return Response.json({
+        status: "success",
+        data: { candles: [["2026-12-01T00:00:00+0530", 22, 25, 20, 23, 400]] },
+      });
     assert.ok(
       [
         "https://api.kite.trade/portfolio/holdings",
@@ -88,6 +104,8 @@ test("owner-only Kite Personal session", async (t) => {
     403,
   );
   assert.equal((await req("view")).data, null);
+  assert.equal((await req("market")).data, null);
+  assert.equal((await req("history")).data, null);
   assert.equal((await req("session")).data, null);
   assert.equal((await req("orders")).code, 400);
   const start = await req("start");
@@ -110,6 +128,17 @@ test("owner-only Kite Personal session", async (t) => {
   assert.match(done.headers["Set-Cookie"], /Secure; HttpOnly; SameSite=Lax/);
   assert.ok(!done.cookie.includes("temporary"));
   const view = await req("view", done.cookie);
+  assert.equal((await req("history", done.cookie)).code, 403);
+  process.env.KITE_HISTORY = "1";
+  assert.equal(
+    (await req("history", done.cookie, undefined, {}, "bad name")).code,
+    400,
+  );
+  assert.deepEqual(
+    (await req("history", done.cookie, undefined, {}, "EXAMPLE")).data.rows,
+    [["2026-12-01", 22, 23, 400]],
+  );
+  delete process.env.KITE_HISTORY;
   assert.equal(view.data.holdings[0].pending, 2);
   assert.equal(view.data.positions.length, 1);
   assert.equal(view.data.holdings[0].pnl, -14);

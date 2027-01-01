@@ -53,7 +53,7 @@
         status.textContent =
           location.hash === "#kite-error"
             ? "Sign-in failed. Check the linked Kite account and try again."
-            : "Sign in to read the research journal and view your portfolio.";
+            : "Sign in to read the markets and review your portfolio.";
         button.disabled = false;
         return;
       }

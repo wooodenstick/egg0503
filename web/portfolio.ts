@@ -5,6 +5,7 @@ export type AccountRow = {
   quantity: number;
   average: number;
   pending?: number;
+  previousClose?: number | null;
   last?: number | null;
   pnl?: number | null;
   pledged?: number | null;
@@ -53,6 +54,7 @@ export function analyse(holdings: AccountRow[], positions: AccountRow[]) {
 }
 
 export type PortfolioSnapshot = {
+  historyEnabled?: boolean;
   asOf: string;
   remaining: number;
   holdings: AccountRow[];

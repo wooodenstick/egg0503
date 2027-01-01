@@ -1,3 +1,4 @@
+import { market } from "../market-feed.mjs";
 import {
   createCipheriv,
   createDecipheriv,
@@ -61,6 +62,10 @@ function row(x) {
     product: x.product,
     quantity: x.quantity,
     average: x.average_price,
+    previousClose:
+      Number.isFinite(x.close_price) && x.close_price > 0
+        ? x.close_price
+        : null,
     last:
       Number.isFinite(x.last_price) && x.last_price > 0 ? x.last_price : null,
     pnl: Number.isFinite(x.pnl) ? x.pnl : null,
@@ -166,9 +171,52 @@ export default async function kite(req, res) {
       return redirect("kite-error");
     }
   }
-  if (action !== "view" && action !== "session") return send(400, null);
+  if (!["history", "market", "view", "session"].includes(action))
+    return send(400, null);
   if (!session.token || session.owner !== owner || session.api_key !== api_key)
     return send(200, null);
+  const historyEnabled = process.env.KITE_HISTORY === "1";
+  if (action === "history") {
+    if (!historyEnabled) return send(403, null);
+    const symbol = req.body.symbol;
+    if (typeof symbol !== "string" || !/^[A-Z0-9&-]{1,24}$/.test(symbol))
+      return send(400, null);
+    const headers = { Authorization: "token " + api_key + ":" + session.token };
+    try {
+      const id = "NSE:" + symbol;
+      const quotes = await broker("/quote/ltp?i=" + encodeURIComponent(id), {
+        headers,
+      });
+      const token = quotes[id]?.instrument_token;
+      if (!Number.isSafeInteger(token) || token <= 0) return send(404, null);
+      // Exclude the current Indian day, even when the market appears closed.
+      const day = (n) =>
+        new Date(Date.now() + 19800000 - n * 86400000)
+          .toISOString()
+          .slice(0, 10);
+      const { candles } = await broker(
+        "/instruments/historical/" +
+          token +
+          "/day?from=" +
+          day(365) +
+          "&to=" +
+          day(1),
+        { headers },
+      );
+      if (session.exp <= now() || !Array.isArray(candles)) throw Error();
+      return send(200, {
+        rows: candles.map(([date, open, , , close, volume]) => [
+          date.slice(0, 10),
+          open,
+          close,
+          volume,
+        ]),
+      });
+    } catch {
+      return send(502, null);
+    }
+  }
+  if (action === "market") return send(200, await market());
   if (action === "session")
     return send(200, { remaining: session.exp - now() });
   try {
@@ -180,6 +228,7 @@ export default async function kite(req, res) {
     ]);
     if (session.exp <= now()) throw Error();
     return send(200, {
+      historyEnabled,
       journalKey: Buffer.from(
         hkdfSync("sha256", secret, owner, origin + "/journal/v1", 32),
       ).toString("base64"),

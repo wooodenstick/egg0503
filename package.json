@@ -3,7 +3,8 @@
   "private": true,
   "scripts": {
     "build": "tsc --noEmit && node build-media.mjs local && esbuild web/main.tsx --bundle --external:/assets/* --minify --outfile=public/app.js",
-    "build:demo": "tsc --noEmit && node demo-build.mjs"
+    "build:demo": "tsc --noEmit && node demo-build.mjs",
+    "build:live": "tsc --noEmit && node live-build.mjs"
   },
   "dependencies": {
     "@fontsource-variable/inter-tight": "^6.0.0",
