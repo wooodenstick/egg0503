@@ -36,6 +36,7 @@ export const privateResearch: ResearchProvider = {
       ...Object.keys(s.context?.symbols ?? {}),
       ...(book.watch ?? []),
       ...(book.investigations ?? []).map((x) => x.symbol),
+      ...(book.filings ?? []).map((x) => x.symbol),
       ...(book.candidateDecisions ?? []).map((x) => x.symbol),
       ...s.holdings.map((x) => x.symbol),
       ...book.notes.map((n) => n.symbol),
@@ -65,6 +66,22 @@ export const privateResearch: ResearchProvider = {
       "Golden Egg policy · no approved live methods",
     ];
     const parts: string[] = [];
+    const filing = book.filings?.find(
+      (x) => x.symbol === subject && x.published <= now.slice(0, 10),
+    );
+    if (filing) {
+      parts.push(
+        "Owner-recorded filing · " +
+          filing.kind +
+          " · " +
+          filing.published +
+          ". " +
+          trim(filing.fact) +
+          " Unresolved · " +
+          trim(filing.uncertainty),
+      );
+      sources.push("Filing reference · " + filing.url);
+    }
     const decision = book.candidateDecisions?.find((x) => x.symbol === subject);
     if (decision) {
       parts.push(

@@ -23,6 +23,7 @@ function validate(book: Book) {
     "investigations",
     "trials",
     "editions",
+    "filings",
     "candidateDecisions",
     "editionReviews",
   ] as const) {
@@ -171,6 +172,7 @@ export function merged(a: Book, b: Book): Book {
     investigations: join(a.investigations, b.investigations),
     trials: join(a.trials, b.trials),
     editions: join(a.editions, b.editions),
+    filings: join(a.filings, b.filings),
     candidateDecisions: join(a.candidateDecisions, b.candidateDecisions),
     editionReviews: join(a.editionReviews, b.editionReviews),
     watch: [...new Set([...(a.watch ?? []), ...(b.watch ?? [])])],

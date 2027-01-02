@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import type { Book } from "./portfolio";
 import type { Archive } from "./discoveryMetrics";
+import { Filings } from "./Filings";
 
 export type CandidateDecision = {
   id: string;
@@ -62,6 +63,13 @@ export function CandidateDesk({ entry, book, save, busy }: Props) {
           ))}
         </select>
       </label>
+      <Filings
+        key={symbol}
+        symbol={symbol}
+        book={book}
+        save={save}
+        busy={busy}
+      />
       <p>
         {entry.cases
           .filter((x) => x.symbol === symbol)

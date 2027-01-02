@@ -3,6 +3,7 @@ import type { Book } from "./portfolio";
 import type { Bar } from "./market";
 import { marketRequest } from "./kiteRead";
 import { CandidateDesk } from "./CandidateDesk";
+import { RuleLab } from "./RuleLab";
 import {
   breadth,
   candles,
@@ -36,6 +37,10 @@ type Report = {
   tested: number;
   skipped: Record<string, number>;
   cases: Archive["cases"];
+  attempted: string[];
+  sessionCutoff: string;
+  acquiredOn: string;
+  quotesAt: string;
 };
 type Props = {
   enabled: boolean;
@@ -58,13 +63,17 @@ export function Discovery({ enabled, book, save, saving }: Props) {
   const controller = useRef<AbortController | undefined>(undefined);
   const catalog = useRef<{ day: string; data: Catalog } | undefined>(undefined);
   React.useEffect(() => () => controller.current?.abort(), []);
-  async function run(saved?: Archive) {
+  async function run(saved?: Archive, continueScan = false) {
     if (controller.current || !enabled) return;
     const cancel = new AbortController();
     controller.current = cancel;
     setBusy(true);
     setNotice("");
     const day = india();
+    const prior = continueScan ? report : undefined;
+    const indianTime = new Date(Date.now() + 19800000);
+    const minutes = indianTime.getUTCHours() * 60 + indianTime.getUTCMinutes();
+    const sessionCutoff = india(Date.now() - (minutes < 975 ? 86400000 : 0));
     const read = (payload: Parameters<typeof marketRequest>[0]) =>
       marketRequest(payload, cancel.signal);
     const complete = () => {
@@ -80,7 +89,17 @@ export function Discovery({ enabled, book, save, saving }: Props) {
       const bySymbol = new Map(
         [...data.equities, ...data.indices].map((x) => [x.symbol, x.token]),
       );
-      const histories: Record<string, Bar[]> = Object.create(null);
+      if (
+        prior &&
+        (prior.acquiredOn !== day || prior.sessionCutoff !== sessionCutoff)
+      )
+        throw Error(
+          "A new date or closing window began. Start a fresh edition.",
+        );
+      const histories: Record<string, Bar[]> = Object.assign(
+        Object.create(null),
+        prior?.histories,
+      );
       async function load(names: string[], index = false) {
         for (const symbol of names) {
           const token = bySymbol.get(symbol);
@@ -88,6 +107,10 @@ export function Discovery({ enabled, book, save, saving }: Props) {
           setStatus("Reading completed sessions · " + symbol);
           const result = await read({ action: "daily", token });
           if (!result) continue;
+          if (!saved && result.cutoff && result.cutoff !== sessionCutoff)
+            throw Error(
+              "The closing window changed during the scan. Start a fresh edition.",
+            );
           try {
             histories[symbol] = candles(
               result.bars,
@@ -110,7 +133,7 @@ export function Discovery({ enabled, book, save, saving }: Props) {
       }
       const quotes: Quote[] = [];
       const symbols = data.equities.map((x) => x.symbol);
-      for (let i = 0; i < symbols.length; i += 160) {
+      for (let i = 0; !prior && i < symbols.length; i += 160) {
         setStatus("Requesting quotes · " + i + " of " + symbols.length);
         const result = await read({
           action: "sweep",
@@ -118,17 +141,24 @@ export function Discovery({ enabled, book, save, saving }: Props) {
         });
         quotes.push(...result.rows);
       }
-      const coverage = breadth(quotes, symbols.length, day, depth);
+      const coverage =
+        prior?.coverage ?? breadth(quotes, symbols.length, day, symbols.length);
+      const quotesAt = prior?.quotesAt ?? new Date().toISOString();
+      const previousNames = new Set(prior?.attempted ?? []);
+      const batch = coverage.picks
+        .filter((symbol) => !previousNames.has(symbol))
+        .slice(0, depth);
+      const attempted = [...previousNames, ...batch];
       const indices = data.indices.map((x) => x.symbol);
-      await load(indices, true);
-      await load(coverage.picks);
+      if (!prior) await load(indices, true);
+      await load(batch);
       complete();
       const benchmark = histories["NIFTY 50"] ?? [];
       const recent = (b: Bar[]) =>
         b.length >= 51 &&
         Date.parse(day) - Date.parse(b.at(-1)!.date) <= 5 * 86400000;
       const skipped: Record<string, number> = {};
-      const tested = coverage.picks.filter((symbol) => {
+      const tested = attempted.filter((symbol) => {
         const b = histories[symbol];
         const reason =
           !b || !recent(b)
@@ -166,12 +196,16 @@ export function Discovery({ enabled, book, save, saving }: Props) {
         coverage,
         requested: symbols.length,
         excluded: data.excluded,
-        missing: symbols.length - quotes.length,
+        missing: prior?.missing ?? symbols.length - quotes.length,
         histories,
         indices,
         tested: tested.length,
         skipped,
         cases,
+        attempted,
+        sessionCutoff,
+        acquiredOn: day,
+        quotesAt,
       });
       setStatus("Edition ready.");
     } catch (e) {
@@ -186,6 +220,16 @@ export function Discovery({ enabled, book, save, saving }: Props) {
   }
   const ledger = book.editions ?? [];
   const reference = report?.histories["NIFTY 50"] ?? [];
+  const validationHistories = useMemo(
+    () =>
+      Object.fromEntries(
+        (report?.attempted ?? []).flatMap((symbol) => {
+          const bars = report?.histories[symbol];
+          return bars?.length ? [[symbol, bars]] : [];
+        }),
+      ),
+    [report],
+  );
   const shortlist = useMemo(
     () =>
       report
@@ -223,7 +267,7 @@ export function Discovery({ enabled, book, save, saving }: Props) {
         are provisional.
       </p>
       <label>
-        Maximum histories to check{" "}
+        Histories per pass{" "}
         <select
           value={depth}
           disabled={busy}
@@ -232,11 +276,25 @@ export function Discovery({ enabled, book, save, saving }: Props) {
           <option value={24}>24 · Quick scan</option>
           <option value={60}>60 · Standard scan</option>
           <option value={120}>120 · Extended scan</option>
+          <option value={240}>240 · Wider scan</option>
         </select>
       </label>
       <button disabled={!enabled || busy} onClick={() => void run()}>
         Scan NSE and publish edition
       </button>
+      {report && report.attempted.length < report.coverage.picks.length && (
+        <button
+          disabled={!enabled || busy}
+          onClick={() => void run(undefined, true)}
+        >
+          Check next{" "}
+          {Math.min(
+            depth,
+            report.coverage.picks.length - report.attempted.length,
+          )}{" "}
+          histories
+        </button>
+      )}
       {busy && (
         <button onClick={() => controller.current?.abort()}>Stop scan</button>
       )}
@@ -246,8 +304,8 @@ export function Discovery({ enabled, book, save, saving }: Props) {
         <>
           <div className="newslead">
             <small>
-              Captured{" "}
-              {new Date(report.created).toLocaleString("en-IN", {
+              Quote snapshot finished{" "}
+              {new Date(report.quotesAt).toLocaleString("en-IN", {
                 timeZone: "Asia/Kolkata",
               })}{" "}
               IST · quote session {report.coverage.date || "unavailable"}
@@ -320,17 +378,28 @@ export function Discovery({ enabled, book, save, saving }: Props) {
             <p>Sector indices were unavailable in the instrument list.</p>
           )}
           <h3>Research shortlist</h3>
+          <RuleLab
+            key={report.created}
+            histories={validationHistories}
+            benchmark={reference}
+            sample="Current scan cohort selected from the quote snapshot"
+          />
           {Object.entries(report.skipped).map(([reason, count]) => (
             <small key={reason}>
               {count} excluded · {reason}
             </small>
           ))}
           <p>
-            {report.tested} of {report.coverage.picks.length} shortlisted names
-            met the history and liquidity checks. {shortlist.length} matched a
-            research method. Ranked by bullish method count, then 20-session
-            return. Check issuer filings and corporate actions before drawing
+            {report.tested} of {report.attempted.length} checked names met the
+            history and liquidity checks. {shortlist.length} matched a research
+            method. Ranked by bullish method count, then 20-session return.
+            Check issuer filings and corporate actions before drawing
             conclusions. <a href="#newsroom">Newsroom</a>
+          </p>
+          <p>
+            {report.attempted.length} of {report.coverage.picks.length}{" "}
+            quote-screened names checked in this tab. Subsequent passes reuse
+            this quote snapshot. Refreshing the page starts a new scan.
           </p>
           <label>
             Estimated round-trip cost for historical comparisons · basis points

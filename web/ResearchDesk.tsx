@@ -13,6 +13,7 @@ import type { Book, PortfolioSnapshot } from "./portfolio";
 import { istDay } from "./Journal";
 import { Statement } from "./Statement";
 import { marketRequest } from "./kiteRead";
+import { RuleLab } from "./RuleLab";
 const fmt = (x: number | null, d = 2) =>
   x == null ? "—" : x.toLocaleString("en-IN", { maximumFractionDigits: d });
 const pct = (n: number | null) =>
@@ -680,6 +681,16 @@ export function Research({
         <p role="status">{message}</p>
       </details>
       <Limits />
+      {base && (
+        <RuleLab
+          key={JSON.stringify([base.symbol, stocks.map((x) => x.symbol)])}
+          histories={Object.fromEntries(
+            stocks.filter((x) => x !== base).map((x) => [x.symbol, x.bars]),
+          )}
+          benchmark={base.bars}
+          sample={"Owner-selected research basket · benchmark " + base.symbol}
+        />
+      )}
       <Statement />
       {stock && (
         <>

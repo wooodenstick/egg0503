@@ -38,8 +38,9 @@ export function Guide({ open }: { open: (page: string) => void }) {
           Relative strength describes performance against the benchmark. Check
           whether the stock advanced or simply declined less. A volume shock
           tells you participation changed. Inspect the candle, liquidity,
-          filings, corporate actions and possible block deals. Write down one
-          reason the setup could fail.
+          filings, corporate actions and possible block deals. In a saved
+          edition, open Company filings to record the dated document and what it
+          establishes. Write down one reason the setup could fail.
         </p>
         <button onClick={() => open("Research")}>Open Research</button>
       </div>

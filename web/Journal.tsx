@@ -18,6 +18,7 @@ function count(b: Book) {
     (b.editions?.length ?? 0) + " market editions",
     (b.candidateDecisions?.length ?? 0) + " candidate records",
     (b.editionReviews?.length ?? 0) + " outcome reviews",
+    (b.filings?.length ?? 0) + " company filings",
   ].join(" · ");
 }
 type Props = {

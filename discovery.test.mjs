@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { completedCutoff, universe } from "./universe.mjs";
+import { validateRule } from "./web/ruleValidation.ts";
 import {
   breadth,
   candles,
@@ -82,4 +83,33 @@ test("historical windows apply costs and prospective evaluation cannot use prior
     (bars[85].close / bars[81].open - 1) * 100,
   );
   assert.equal(outcome(caseRow, bars, bars.at(-1).date), null);
+});
+
+test("validation groups simultaneous events and keeps later outcomes out of the earlier split", () => {
+  const series = bars.map((x) => ({ ...x, volume: 1e6 }));
+  const split = series[100].date;
+  const result = validateRule(
+    { FIRST: series, SECOND: series },
+    series,
+    "Momentum",
+    split,
+    30,
+    80,
+  );
+  assert.equal(result.symbols, 2);
+  assert.ok(result.earlier.dates >= 1 && result.later.dates >= 1);
+  assert.equal(result.later.n, result.later.dates * 2);
+  assert.ok(Math.abs(result.later.mean - result.later.stressed - 0.5) < 1e-9);
+  const altered = series.map((b, i) => (i < 100 ? b : { ...b, volume: 1 }));
+  assert.deepEqual(
+    validateRule(
+      { FIRST: altered, SECOND: series },
+      series,
+      "Momentum",
+      split,
+      30,
+      80,
+    ).earlier,
+    result.earlier,
+  );
 });
