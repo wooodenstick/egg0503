@@ -20,7 +20,14 @@ async function call(action: string) {
   if (!r.ok) throw Error();
   return r.json();
 }
-const sections = ["Markets", "Newsroom", "Research", "Portfolio", "Notebook"];
+const sections = [
+  "Markets",
+  "Discovery",
+  "Newsroom",
+  "Research",
+  "Portfolio",
+  "Notebook",
+];
 function Edition() {
   const [section, set] = useState(
     sections.find((x) => "#" + x.toLowerCase() === location.hash) ?? "Markets",
@@ -29,6 +36,15 @@ function Edition() {
     [reading, read] = useState(true),
     [stocks, updateStocks] = useState<Security[]>([]),
     [book, journal] = useState<Book>();
+  React.useEffect(() => {
+    const follow = () =>
+      set(
+        sections.find((x) => "#" + x.toLowerCase() === location.hash) ??
+          "Markets",
+      );
+    window.addEventListener("hashchange", follow);
+    return () => window.removeEventListener("hashchange", follow);
+  }, []);
   function open(x: string) {
     history.replaceState(
       null,
@@ -173,11 +189,18 @@ function Edition() {
       <div hidden={section !== "Research"}>
         <Research stocks={stocks} update={updateStocks} s={s} book={book} />
       </div>
-      <div hidden={section !== "Portfolio" && section !== "Notebook"}>
+      <div
+        hidden={
+          section !== "Portfolio" &&
+          section !== "Notebook" &&
+          section !== "Discovery"
+        }
+      >
         {s ? (
           <Intelligence
             s={{ ...s, context }}
             notebook={section === "Notebook"}
+            discovery={section === "Discovery"}
             onBook={journal}
           />
         ) : (

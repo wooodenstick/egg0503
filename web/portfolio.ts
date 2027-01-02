@@ -170,6 +170,7 @@ export type ResearchNote = {
   finding: string;
 };
 export type Book = {
+  editions?: import("./discoveryMetrics").Archive[];
   trials?: TrialEntry[];
   watch?: string[];
   investigations?: Investigation[];

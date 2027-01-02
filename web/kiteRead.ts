@@ -3,6 +3,9 @@ let tail = Promise.resolve();
 let after = 0;
 export function marketRequest(
   payload:
+    | { action: "universe" }
+    | { action: "sweep"; symbols: string[] }
+    | { action: "daily"; token: number }
     | { action: "history"; symbol: string }
     | { action: "quotes"; symbols: string[] },
   signal?: AbortSignal,
@@ -13,7 +16,8 @@ export function marketRequest(
     const delay = after - Date.now();
     if (delay > 0) await new Promise((resolve) => setTimeout(resolve, delay));
     if (signal?.aborted || document.hidden) throw Error("Scan stopped.");
-    after = Date.now() + 1150;
+    const pace = 1150;
+    after = Date.now() + pace;
     try {
       const r = await fetch("/api/kite", {
         method: "POST",
@@ -35,7 +39,7 @@ export function marketRequest(
       return reply;
     } finally {
       // Keep one request per second even when a different tab holds the next lock.
-      const ms = Math.min(1150, after - Date.now());
+      const ms = Math.min(pace, after - Date.now());
       if (ms > 0) await new Promise((resolve) => setTimeout(resolve, ms));
     }
   };

@@ -12,6 +12,7 @@ import { readBook, saveBook } from "./privateBook";
 import "./private.css";
 import { Ask } from "./Ask";
 import { Journal } from "./Journal";
+import { Discovery } from "./Discovery";
 
 const titles = [
   "Briefing",
@@ -202,10 +203,12 @@ function Plan({
 export function Intelligence({
   s,
   notebook = false,
+  discovery = false,
   onBook,
 }: {
   s: PortfolioSnapshot;
   notebook?: boolean;
+  discovery?: boolean;
   onBook?: (b: Book) => void;
 }) {
   const r = report(s),
@@ -409,7 +412,19 @@ export function Intelligence({
           </p>
         )}
       </div>
-      <section className="pf" hidden={notebook}>
+      <div hidden={!discovery}>
+        {store ? (
+          <Discovery
+            enabled={!!s.historyEnabled}
+            book={book}
+            save={save}
+            saving={busy}
+          />
+        ) : (
+          <p>Unlock this browser’s journal to use Discovery.</p>
+        )}
+      </div>
+      <section className="pf" hidden={notebook || discovery}>
         <div className="pf-index">
           {titles.map((t, i) => (
             <button key={t} onClick={() => go(i)} aria-pressed={page === i}>

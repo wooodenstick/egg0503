@@ -130,6 +130,9 @@ test("owner-only Kite Personal session", async (t) => {
   assert.equal((await req("market")).data, null);
   assert.equal((await req("news")).data, null);
   assert.equal((await req("history")).data, null);
+  assert.equal((await req("universe")).data, null);
+  assert.equal((await req("sweep")).data, null);
+  assert.equal((await req("daily")).data, null);
   assert.equal((await req("quotes")).data, null);
   assert.equal((await req("session")).data, null);
   assert.equal((await req("orders")).code, 400);

@@ -1,5 +1,6 @@
 import { market } from "../market-feed.mjs";
 import { news } from "../news-feed.mjs";
+import { instruments } from "../universe.mjs";
 import {
   createCipheriv,
   createDecipheriv,
@@ -176,7 +177,17 @@ export default async function kite(req, res) {
     }
   }
   if (
-    !["history", "quotes", "market", "view", "session", "news"].includes(action)
+    ![
+      "history",
+      "quotes",
+      "market",
+      "view",
+      "session",
+      "news",
+      "universe",
+      "sweep",
+      "daily",
+    ].includes(action)
   )
     return send(400, null);
   if (!session.token || session.owner !== owner || session.api_key !== api_key)
@@ -186,13 +197,24 @@ export default async function kite(req, res) {
     const result = await (action === "news" ? news() : market());
     return send(200, session.exp > now() ? result : null);
   }
-  if (action === "quotes") {
+  if (action === "universe") {
+    if (!historyEnabled) return send(403, null);
+    try {
+      const result = await instruments({
+        Authorization: "token " + api_key + ":" + session.token,
+      });
+      return send(200, session.exp > now() ? result : null);
+    } catch (e) {
+      return send([401, 403, 429].includes(e.http) ? e.http : 502, null);
+    }
+  }
+  if (action === "quotes" || action === "sweep") {
     if (!historyEnabled) return send(403, null);
     const names = req.body.symbols;
     if (
       !Array.isArray(names) ||
       !names.length ||
-      names.length > 40 ||
+      names.length > (action === "sweep" ? 160 : 40) ||
       names.some((x) => typeof x !== "string" || !/^[A-Z0-9&-]{1,24}$/.test(x))
     )
       return send(400, null);
@@ -226,18 +248,25 @@ export default async function kite(req, res) {
       return send([401, 403, 429].includes(e.http) ? e.http : 502, null);
     }
   }
-  if (action === "history") {
+  if (action === "history" || action === "daily") {
     if (!historyEnabled) return send(403, null);
     const symbol = req.body.symbol;
-    if (typeof symbol !== "string" || !/^[A-Z0-9&-]{1,24}$/.test(symbol))
+    if (
+      action === "history" &&
+      (typeof symbol !== "string" || !/^[A-Z0-9&-]{1,24}$/.test(symbol))
+    )
       return send(400, null);
     const headers = { Authorization: "token " + api_key + ":" + session.token };
     try {
       const id = "NSE:" + symbol;
-      const quotes = await broker("/quote/ltp?i=" + encodeURIComponent(id), {
-        headers,
-      });
-      const token = quotes[id]?.instrument_token;
+      const quotes =
+        action === "daily"
+          ? null
+          : await broker("/quote/ltp?i=" + encodeURIComponent(id), {
+              headers,
+            });
+      const token =
+        action === "daily" ? req.body.token : quotes[id]?.instrument_token;
       if (!Number.isSafeInteger(token) || token <= 0) return send(404, null);
       // Exclude the current Indian day, even when the market appears closed.
       const day = (n) =>

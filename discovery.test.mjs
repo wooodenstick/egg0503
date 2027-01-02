@@ -1,0 +1,73 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { universe } from "./universe.mjs";
+import {
+  breadth,
+  candles,
+  methods,
+  history,
+  outcome,
+} from "./web/discoveryMetrics.ts";
+
+test("NSE catalogue extracts an equity and sector index and rejects a fund", () => {
+  const header =
+    "instrument_token,tradingsymbol,name,instrument_type,exchange,segment,lot_size";
+  const data = universe(
+    [
+      header,
+      '11,TEST,"TEST, LTD",EQ,NSE,NSE,1',
+      "12,NIFTY METAL,NIFTY METAL,,NSE,INDICES,0",
+      "13,TESTETF,TEST ETF,EQ,NSE,NSE,1",
+    ].join("\n"),
+  );
+  assert.deepEqual(data, {
+    equities: [{ symbol: "TEST", token: 11 }],
+    indices: [{ symbol: "NIFTY METAL", token: 12 }],
+    excluded: 1,
+  });
+});
+test("breadth reports insufficient coverage before promoting research candidates", () => {
+  const quote = {
+    symbol: "TEST",
+    last: 101,
+    previous: 100,
+    volume: 200000,
+    stamp: "2026-12-31 17:30:00",
+  };
+  const a = breadth(
+    [quote, { ...quote, symbol: "OLD", stamp: "2026-12-10 13:00:00" }],
+    2,
+    "2027-01-02",
+  );
+  assert.equal(a.list.length, 1);
+  assert.deepEqual(a.picks, []);
+  assert.equal(breadth([quote], 1, "2027-01-02").regime, "Broad advance");
+});
+const rows = Array.from({ length: 160 }, (_, i) => [
+  new Date(Date.UTC(2025, 0, i + 1)).toISOString().slice(0, 10),
+  100 * 1.01 ** i,
+  103 * 1.01 ** i,
+  99 * 1.01 ** i,
+  102 * 1.01 ** i,
+  1000 + i,
+]);
+const bars = candles(rows, "2027-01-02");
+test("historical windows apply costs and prospective evaluation cannot use prior bars", () => {
+  assert.throws(() => candles([rows[0], rows[0]], "2027-01-02"));
+  assert.ok(methods(bars).includes("Momentum"));
+  const study = history(bars, [], "Momentum", 30),
+    gross = history(bars, [], "Momentum", 0);
+  assert.ok(study[0].n && study[1].n);
+  assert.ok(Math.abs(gross[1].avg - study[1].avg - 0.3) < 1e-9);
+  const caseRow = {
+    symbol: "TEST",
+    method: "Momentum",
+    start: bars[60].date,
+    price: bars[60].close,
+  };
+  assert.equal(
+    outcome(caseRow, bars, bars[80].date),
+    (bars[85].close / bars[81].open - 1) * 100,
+  );
+  assert.equal(outcome(caseRow, bars, bars.at(-1).date), null);
+});
