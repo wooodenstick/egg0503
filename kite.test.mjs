@@ -9,6 +9,7 @@ const req = async (
   url = "/api/kite",
   headers = {},
   symbol,
+  reference,
 ) => {
   const res = {
     headers: {},
@@ -38,6 +39,7 @@ const req = async (
       body: {
         action,
         symbol,
+        reference,
         symbols: action === "quotes" ? symbol : undefined,
       },
     },
@@ -66,6 +68,9 @@ test("owner-only Kite Personal session", async (t) => {
     pnl: -14,
   };
   const calls = [];
+  const referenceDay = new Date(Date.now() - 2 * 86400000)
+    .toISOString()
+    .slice(0, 10);
   t.mock.method(globalThis, "fetch", async (url, opts) => {
     calls.push(url);
     assert.equal(opts.redirect, "error");
@@ -104,7 +109,22 @@ test("owner-only Kite Personal session", async (t) => {
     if (url.includes("/instruments/historical/12/day?"))
       return Response.json({
         status: "success",
-        data: { candles: [["2026-12-01T00:00:00+0530", 22, 25, 20, 23, 400]] },
+        data: {
+          candles: [
+            [
+              Date.parse(new URL(url).searchParams.get("to")) -
+                Date.parse(new URL(url).searchParams.get("from")) <
+              20 * 86400000
+                ? referenceDay + "T00:00:00+0530"
+                : "2026-12-01T00:00:00+0530",
+              22,
+              25,
+              20,
+              23,
+              400,
+            ],
+          ],
+        },
       });
     assert.ok(
       [
@@ -133,6 +153,7 @@ test("owner-only Kite Personal session", async (t) => {
   assert.equal((await req("universe")).data, null);
   assert.equal((await req("sweep")).data, null);
   assert.equal((await req("daily")).data, null);
+  assert.equal((await req("watch-level")).data, null);
   assert.equal((await req("quotes")).data, null);
   assert.equal((await req("session")).data, null);
   assert.equal((await req("orders")).code, 400);
@@ -165,6 +186,20 @@ test("owner-only Kite Personal session", async (t) => {
   delete process.env.GOLDEN_EGG_JOURNAL_SECRET;
   assert.equal((await req("history", done.cookie)).code, 403);
   process.env.KITE_HISTORY = "1";
+  const levels = await req(
+    "watch-level",
+    done.cookie,
+    undefined,
+    {},
+    "EXAMPLE",
+    referenceDay,
+  );
+  assert.deepEqual(levels.data.reference, {
+    date: referenceDay,
+    high: 25,
+    low: 20,
+    midpoint: 22.5,
+  });
   assert.equal(
     (await req("quotes", done.cookie, undefined, {}, ["NSE:BAD"])).code,
     400,

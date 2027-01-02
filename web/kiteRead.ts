@@ -7,6 +7,7 @@ export function marketRequest(
     | { action: "sweep"; symbols: string[] }
     | { action: "daily"; token: number }
     | { action: "history"; symbol: string }
+    | { action: "watch-level"; symbol: string; reference?: string }
     | { action: "quotes"; symbols: string[] },
   signal?: AbortSignal,
 ) {

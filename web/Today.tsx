@@ -2,6 +2,7 @@ import React from "react";
 import type { Book, PortfolioSnapshot } from "./portfolio";
 import { dailyPlan } from "./todayPlan";
 import { india } from "./discoveryMetrics";
+import { WatchedLevels } from "./WatchedLevels";
 
 export function Today({
   snapshot,
@@ -35,6 +36,11 @@ export function Today({
           </div>
         </section>
       ))}
+      <WatchedLevels
+        book={book}
+        enabled={!!snapshot?.historyEnabled}
+        open={open}
+      />
       <div className="endnote">
         The plan uses your reported holdings, journal and saved scans. Review
         prices and new evidence in Kite before acting.{" "}

@@ -187,6 +187,7 @@ export default async function kite(req, res) {
       "universe",
       "sweep",
       "daily",
+      "watch-level",
     ].includes(action)
   )
     return send(400, null);
@@ -248,12 +249,19 @@ export default async function kite(req, res) {
       return send([401, 403, 429].includes(e.http) ? e.http : 502, null);
     }
   }
-  if (action === "history" || action === "daily") {
+  if (action === "history" || action === "daily" || action === "watch-level") {
     if (!historyEnabled) return send(403, null);
     const symbol = req.body.symbol;
     if (
-      action === "history" &&
+      action !== "daily" &&
       (typeof symbol !== "string" || !/^[A-Z0-9&-]{1,24}$/.test(symbol))
+    )
+      return send(400, null);
+    const reference = req.body.reference;
+    if (
+      action === "watch-level" &&
+      reference !== undefined &&
+      (typeof reference !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(reference))
     )
       return send(400, null);
     const headers = { Authorization: "token " + api_key + ":" + session.token };
@@ -273,17 +281,59 @@ export default async function kite(req, res) {
         new Date(Date.now() + 19800000 - n * 86400000)
           .toISOString()
           .slice(0, 10);
-      const cutoff = action === "daily" ? completedCutoff() : day(1);
+      const cutoff = action === "history" ? day(1) : completedCutoff();
+      const recentFrom = day(14);
+      const from =
+        action === "watch-level"
+          ? reference && reference < recentFrom && reference >= day(420)
+            ? reference
+            : recentFrom
+          : day(420);
       const { candles } = await broker(
         "/instruments/historical/" +
           token +
           "/day?from=" +
-          day(420) +
+          from +
           "&to=" +
           cutoff,
         { headers },
       );
       if (session.exp <= now() || !Array.isArray(candles)) throw Error();
+      if (action === "watch-level") {
+        const valid = candles
+          .flatMap(([date, , high, low, , volume]) => {
+            const sessionDate =
+              typeof date === "string" ? date.slice(0, 10) : "";
+            if (
+              !/^\d{4}-\d{2}-\d{2}$/.test(sessionDate) ||
+              sessionDate > cutoff ||
+              sessionDate < from ||
+              !Number.isFinite(high) ||
+              !Number.isFinite(low) ||
+              low <= 0 ||
+              high < low ||
+              !Number.isFinite(volume) ||
+              volume <= 0
+            )
+              return [];
+            return [
+              {
+                date: sessionDate,
+                high,
+                low,
+                midpoint: low + (high - low) / 2,
+              },
+            ];
+          })
+          .sort((a, b) => a.date.localeCompare(b.date));
+        return send(200, {
+          cutoff,
+          latest: valid.filter((x) => x.date >= recentFrom).at(-1) ?? null,
+          reference: reference
+            ? (valid.find((x) => x.date === reference) ?? null)
+            : null,
+        });
+      }
       return send(200, {
         cutoff,
         rows: candles.map(([date, open, high, low, close, volume]) => [
