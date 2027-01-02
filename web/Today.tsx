@@ -3,6 +3,7 @@ import type { Book, PortfolioSnapshot } from "./portfolio";
 import { dailyPlan } from "./todayPlan";
 import { india } from "./discoveryMetrics";
 import { WatchedLevels } from "./WatchedLevels";
+import { SessionWatch } from "./SessionWatch";
 
 export function Today({
   snapshot,
@@ -36,6 +37,7 @@ export function Today({
           </div>
         </section>
       ))}
+      <SessionWatch book={book} today={day} open={open} />
       <WatchedLevels
         book={book}
         enabled={!!snapshot?.historyEnabled}

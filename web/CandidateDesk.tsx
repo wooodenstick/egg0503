@@ -18,6 +18,7 @@ export type CandidateDecision = {
   outcome?: string;
   lesson?: string;
   supersedes?: string;
+  tradePlan?: { entry: string; risk: number; exit: string };
 };
 export type EditionReview = {
   id: string;
@@ -110,6 +111,29 @@ export function CandidateDesk({ entry, book, save, busy }: Props) {
             );
             return;
           }
+          const risk = Number(v("riskBudget"));
+          const hasTradePlan = !!(
+            v("entryCondition") ||
+            v("riskBudget") ||
+            v("exitCondition")
+          );
+          const firstBudget = records
+            .slice()
+            .reverse()
+            .find((x) => x.tradePlan)?.tradePlan?.risk;
+          if (
+            hasTradePlan &&
+            (!v("entryCondition") ||
+              !v("exitCondition") ||
+              !Number.isFinite(risk) ||
+              risk <= 0 ||
+              (firstBudget != null && risk > firstBudget))
+          ) {
+            setNotice(
+              "Complete the entry, exit and loss ceiling together. Keep revisions within the original loss ceiling.",
+            );
+            return;
+          }
           const row: CandidateDecision = {
             id: crypto.randomUUID(),
             created: new Date().toISOString(),
@@ -125,6 +149,9 @@ export function CandidateDesk({ entry, book, save, busy }: Props) {
             lesson: v("lesson"),
             outcome: v("outcome"),
             supersedes: last?.id,
+            tradePlan: hasTradePlan
+              ? { entry: v("entryCondition"), risk, exit: v("exitCondition") }
+              : undefined,
           };
           setNotice(
             (await save(
@@ -221,6 +248,42 @@ export function CandidateDesk({ entry, book, save, busy }: Props) {
             </>
           )}
         </div>
+        <details>
+          <summary>Optional entry, risk and exit plan</summary>
+          <p>
+            Use this when you have a confirmed entry condition, a loss ceiling
+            you chose and an exit plan. Check cash, portfolio exposure and
+            stressed sizing in Research → Independent risk check.
+          </p>
+          <div className="pair">
+            <label>
+              Entry condition
+              <textarea
+                name="entryCondition"
+                maxLength={800}
+                defaultValue={last?.tradePlan?.entry}
+              />
+            </label>
+            <label>
+              Maximum planned loss · ₹
+              <input
+                name="riskBudget"
+                type="number"
+                min="0.01"
+                step="0.01"
+                defaultValue={last?.tradePlan?.risk}
+              />
+            </label>
+            <label>
+              Exit plan · price, thesis, time or profit-taking
+              <textarea
+                name="exitCondition"
+                maxLength={1200}
+                defaultValue={last?.tradePlan?.exit}
+              />
+            </label>
+          </div>
+        </details>
         <button disabled={busy}>
           {last ? "Append review or revision" : "Save decision"}
         </button>
