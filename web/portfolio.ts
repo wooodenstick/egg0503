@@ -170,6 +170,8 @@ export type ResearchNote = {
   finding: string;
 };
 export type Book = {
+  candidateDecisions?: import("./CandidateDesk").CandidateDecision[];
+  editionReviews?: import("./CandidateDesk").EditionReview[];
   editions?: import("./discoveryMetrics").Archive[];
   trials?: TrialEntry[];
   watch?: string[];

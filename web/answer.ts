@@ -36,6 +36,7 @@ export const privateResearch: ResearchProvider = {
       ...Object.keys(s.context?.symbols ?? {}),
       ...(book.watch ?? []),
       ...(book.investigations ?? []).map((x) => x.symbol),
+      ...(book.candidateDecisions ?? []).map((x) => x.symbol),
       ...s.holdings.map((x) => x.symbol),
       ...book.notes.map((n) => n.symbol),
       ...(book.research ?? []).map((n) => n.symbol),
@@ -64,6 +65,28 @@ export const privateResearch: ResearchProvider = {
       "Golden Egg policy · no approved live methods",
     ];
     const parts: string[] = [];
+    const decision = book.candidateDecisions?.find((x) => x.symbol === subject);
+    if (decision) {
+      parts.push(
+        "Recorded research decision · " +
+          decision.decision +
+          ". Evidence · " +
+          trim(decision.evidence) +
+          ". Strongest objection · " +
+          trim(decision.against) +
+          ". Invalidation · " +
+          trim(decision.invalidation) +
+          ". Review by " +
+          decision.review +
+          ".",
+      );
+      sources.push(
+        "Owner journal · " +
+          decision.created.slice(0, 10) +
+          " · " +
+          trim(decision.source),
+      );
+    }
     const observation = Object.hasOwn(s.context?.symbols ?? {}, subject)
       ? s.context?.symbols[subject]
       : undefined;

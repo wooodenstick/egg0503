@@ -2,6 +2,7 @@ import React, { useMemo, useRef, useState } from "react";
 import type { Book } from "./portfolio";
 import type { Bar } from "./market";
 import { marketRequest } from "./kiteRead";
+import { CandidateDesk } from "./CandidateDesk";
 import {
   breadth,
   candles,
@@ -33,6 +34,7 @@ type Report = {
   histories: Record<string, Bar[]>;
   indices: string[];
   tested: number;
+  skipped: Record<string, number>;
   cases: Archive["cases"];
 };
 type Props = {
@@ -52,6 +54,7 @@ export function Discovery({ enabled, book, save, saving }: Props) {
   }>();
   const [cost, setCost] = useState("");
   const [notice, setNotice] = useState("");
+  const [depth, setDepth] = useState(60);
   const controller = useRef<AbortController | undefined>(undefined);
   const catalog = useRef<{ day: string; data: Catalog } | undefined>(undefined);
   React.useEffect(() => () => controller.current?.abort(), []);
@@ -86,13 +89,19 @@ export function Discovery({ enabled, book, save, saving }: Props) {
           const result = await read({ action: "daily", token });
           if (!result) continue;
           try {
-            histories[symbol] = candles(result.bars, day, index);
+            histories[symbol] = candles(
+              result.bars,
+              result.cutoff ?? day,
+              index,
+              !!result.cutoff,
+            );
           } catch {
             continue;
           }
         }
       }
       if (saved) {
+        await load(["NIFTY 50"], true);
         await load([...new Set(saved.cases.map((c) => c.symbol))]);
         complete();
         setReview({ id: saved.id, data: histories });
@@ -109,7 +118,7 @@ export function Discovery({ enabled, book, save, saving }: Props) {
         });
         quotes.push(...result.rows);
       }
-      const coverage = breadth(quotes, symbols.length, day);
+      const coverage = breadth(quotes, symbols.length, day, depth);
       const indices = data.indices.map((x) => x.symbol);
       await load(indices, true);
       await load(coverage.picks);
@@ -118,21 +127,29 @@ export function Discovery({ enabled, book, save, saving }: Props) {
       const recent = (b: Bar[]) =>
         b.length >= 51 &&
         Date.parse(day) - Date.parse(b.at(-1)!.date) <= 5 * 86400000;
+      const skipped: Record<string, number> = {};
       const tested = coverage.picks.filter((symbol) => {
         const b = histories[symbol];
-        return (
-          b &&
-          recent(b) &&
-          (!benchmark.length || same(b, benchmark)) &&
-          b
-            .slice(-50)
-            .every(
-              (x, i) =>
-                x.open / b[b.length - 51 + i].close > 0.75 &&
-                x.open / b[b.length - 51 + i].close < 1.25,
-            ) &&
-          b.slice(-20).reduce((s, x) => s + x.volume * x.close, 0) / 20 >= 1e7
-        );
+        const reason =
+          !b || !recent(b)
+            ? "Missing, short or stale history"
+            : benchmark.length && !same(b, benchmark)
+              ? "Sessions differ from the benchmark"
+              : !b
+                    .slice(-50)
+                    .every(
+                      (x, i) =>
+                        x.open / b[b.length - 51 + i].close > 0.75 &&
+                        x.open / b[b.length - 51 + i].close < 1.25,
+                    )
+                ? "Large gap needs reconciliation"
+                : b.slice(-20).reduce((s, x) => s + x.volume * x.close, 0) /
+                      20 <
+                    1e7
+                  ? "Below ₹1 crore average daily traded value"
+                  : "";
+        if (reason) skipped[reason] = (skipped[reason] ?? 0) + 1;
+        return !reason;
       });
       const cases = tested.flatMap((symbol) => {
         const b = histories[symbol],
@@ -153,6 +170,7 @@ export function Discovery({ enabled, book, save, saving }: Props) {
         histories,
         indices,
         tested: tested.length,
+        skipped,
         cases,
       });
       setStatus("Edition ready.");
@@ -199,10 +217,23 @@ export function Discovery({ enabled, book, save, saving }: Props) {
       <small>Private research · NSE cash market</small>
       <h2>The market edition</h2>
       <p>
-        Survey the eligible Kite NSE basket, then test up to 24 names using
-        completed daily candles. Run after the close for the closing edition.
-        During the session the quote snapshot is provisional.
+        Survey eligible NSE quotes, then study the strongest movers, weakest
+        movers and highest-turnover names. After 4:15 pm IST the scan requests
+        that day’s candle. Check the returned date. During the session quotes
+        are provisional.
       </p>
+      <label>
+        Maximum histories to check{" "}
+        <select
+          value={depth}
+          disabled={busy}
+          onChange={(e) => setDepth(Number(e.target.value))}
+        >
+          <option value={24}>24 · Quick scan</option>
+          <option value={60}>60 · Standard scan</option>
+          <option value={120}>120 · Extended scan</option>
+        </select>
+      </label>
       <button disabled={!enabled || busy} onClick={() => void run()}>
         Scan NSE and publish edition
       </button>
@@ -234,6 +265,12 @@ export function Discovery({ enabled, book, save, saving }: Props) {
               {report.requested} requested · {report.missing} missing ·{" "}
               {report.excluded} excluded at instrument selection. Other dates
               and undated quotes are omitted from breadth.
+            </p>
+            <p>
+              Nifty 50 daily candle ·{" "}
+              {report.histories["NIFTY 50"]?.at(-1)?.date ?? "unavailable"}. A
+              lag behind the quote session means the two views cover different
+              sessions.
             </p>
           </div>
           <h3>Sector rotation</h3>
@@ -283,6 +320,11 @@ export function Discovery({ enabled, book, save, saving }: Props) {
             <p>Sector indices were unavailable in the instrument list.</p>
           )}
           <h3>Research shortlist</h3>
+          {Object.entries(report.skipped).map(([reason, count]) => (
+            <small key={reason}>
+              {count} excluded · {reason}
+            </small>
+          ))}
           <p>
             {report.tested} of {report.coverage.picks.length} shortlisted names
             met the history and liquidity checks. {shortlist.length} matched a
@@ -341,7 +383,11 @@ export function Discovery({ enabled, book, save, saving }: Props) {
                                 " · " +
                                 study[i].n +
                                 " observations · mean " +
-                                format(study[i].avg),
+                                format(study[i].avg) +
+                                " · " +
+                                study[i].positive +
+                                " positive · worst " +
+                                format(study[i].worst),
                             )
                             .join(" / ")}
                         </p>
@@ -412,27 +458,91 @@ export function Discovery({ enabled, book, save, saving }: Props) {
           >
             Check five-session outcomes
           </button>
-          {entry.cases.map((c) => (
-            <div className="tickerline" key={c.symbol + c.method}>
-              <strong>{c.symbol}</strong>
-              <span>{c.method}</span>
-              <span>
-                {review?.id === entry.id
-                  ? format(
-                      outcome(
-                        c,
-                        review.data[c.symbol] ?? [],
-                        india(Date.parse(entry.created)),
-                      ),
+          {(() => {
+            const candidates = entry.cases.filter(
+              (c, i) =>
+                entry.cases.findIndex((x) => x.symbol === c.symbol) === i,
+            );
+            const previous = (book.editionReviews ?? []).find(
+              (x) => x.edition === entry.id,
+            );
+            const checked = review?.id === entry.id;
+            const results = Object.fromEntries(
+              candidates.flatMap((c) => {
+                const value = checked
+                  ? outcome(
+                      c,
+                      review.data[c.symbol] ?? [],
+                      india(Date.parse(entry.created)),
+                      review.data["NIFTY 50"] ?? [],
                     )
-                  : "Awaiting check"}
-              </span>
-            </div>
-          ))}
+                  : null;
+                return value == null ? [] : [[c.symbol, value]];
+              }),
+            );
+            const changed = Object.entries(results).some(
+              ([symbol, value]) => previous?.returns[symbol] !== value,
+            );
+            return (
+              <>
+                {candidates.map((c) => (
+                  <div className="tickerline" key={c.symbol}>
+                    <strong>{c.symbol}</strong>
+                    <span>
+                      {entry.cases
+                        .filter((x) => x.symbol === c.symbol)
+                        .map((x) => x.method)
+                        .join(" / ")}
+                    </span>
+                    <span>
+                      {checked || previous
+                        ? format(
+                            results[c.symbol] ??
+                              previous?.returns[c.symbol] ??
+                              null,
+                          )
+                        : "Awaiting check"}
+                    </span>
+                  </div>
+                ))}
+                {checked && changed && (
+                  <button
+                    disabled={saving}
+                    onClick={async () => {
+                      const mark = {
+                        id: crypto.randomUUID(),
+                        created: new Date().toISOString(),
+                        edition: entry.id,
+                        returns: { ...previous?.returns, ...results },
+                      };
+                      const ok = await save(
+                        {
+                          ...book,
+                          editionReviews: [
+                            mark,
+                            ...(book.editionReviews ?? []),
+                          ],
+                        },
+                        "Outcomes recorded.",
+                      );
+                      setStatus(
+                        ok
+                          ? "Outcomes saved to the encrypted journal."
+                          : "Could not save. Refresh the journal before retrying.",
+                      );
+                    }}
+                  >
+                    Save available outcomes
+                  </button>
+                )}
+              </>
+            );
+          })()}
           <small>
             A dash means the window is incomplete or the original close could
             not be reconciled.
           </small>
+          <CandidateDesk entry={entry} book={book} save={save} busy={saving} />
         </details>
       ))}
     </section>

@@ -7,6 +7,7 @@ import { Brief, Reader, recent, researchAllowed, type Channel } from "./Reader";
 import { Research } from "./ResearchDesk";
 import { describe, type Security } from "./studies";
 import { Market } from "./Markets";
+import { Guide } from "./Guide";
 import { selectFeed, type Feed } from "./market";
 import archive from "./observations.json";
 import "./live.css";
@@ -27,6 +28,7 @@ const sections = [
   "Research",
   "Portfolio",
   "Notebook",
+  "Guide",
 ];
 function Edition() {
   const [section, set] = useState(
@@ -189,6 +191,7 @@ function Edition() {
       <div hidden={section !== "Research"}>
         <Research stocks={stocks} update={updateStocks} s={s} book={book} />
       </div>
+      {section === "Guide" && <Guide open={open} />}
       <div
         hidden={
           section !== "Portfolio" &&

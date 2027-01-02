@@ -20,7 +20,12 @@ const pct = (a: number, b: number) => (a / b - 1) * 100;
 export const india = (time = Date.now()) =>
   new Date(time + 19800000).toISOString().slice(0, 10);
 const mean = (a: number[]) => a.reduce((s, x) => s + x, 0) / a.length;
-export function breadth(rows: Quote[], requested: number, today: string) {
+export function breadth(
+  rows: Quote[],
+  requested: number,
+  today: string,
+  limit = 24,
+) {
   const dates = rows
     .map((q) => q.stamp?.slice(0, 10) ?? "")
     .filter(
@@ -56,8 +61,9 @@ export function breadth(rows: Quote[], requested: number, today: string) {
     .sort((a, b) => b.volume! * b.last - a.volume! * a.last);
   const queues = [byMove, liquid, [...byMove].reverse()];
   const picks = new Set<string>();
-  for (let i = 0; i < available.length && picks.size < 24; i++)
-    for (const a of queues) if (a[i] && picks.size < 24) picks.add(a[i].symbol);
+  for (let i = 0; i < available.length && picks.size < limit; i++)
+    for (const a of queues)
+      if (a[i] && picks.size < limit) picks.add(a[i].symbol);
   return {
     date,
     list,
@@ -72,6 +78,7 @@ export function candles(
   rows: [string, number, number, number, number, number][],
   today: string,
   index = false,
+  inclusive = false,
 ) {
   let prev = "";
   return rows.map((row) => {
@@ -81,7 +88,8 @@ export function candles(
       !/^\d{4}-\d\d-\d\d$/.test(date) ||
       new Date(date).toISOString().slice(0, 10) !== date ||
       date <= prev ||
-      date >= today ||
+      date > today ||
+      (!inclusive && date === today) ||
       ![o, h, l, c].every((x) => Number.isFinite(x) && x > 0) ||
       h < Math.max(o, c) ||
       l > Math.min(o, c) ||
@@ -122,12 +130,21 @@ export const questions: Record<string, string> = {
     "Check whether a falling benchmark explains the apparent lead.",
   "Distribution risk":
     "High volume can also reflect a one-off rebalance. Check follow-through.",
+  "Failed breakdown":
+    "A fresh close below the old floor would challenge the recovery.",
+  "Oversold bounce": "A one-session bounce can fade within a longer downtrend.",
+  "Gap reversal":
+    "Verify the price history around corporate actions and check whether the reversal holds.",
+  "Range expansion":
+    "Check direction and follow-through. An unusually wide bar can mark exhaustion.",
 };
 export function methods(b: Bar[], ref: Bar[] = []) {
   if (b.length < 51) return [];
   const x = b.at(-1)!,
     prior = b.slice(-21, -1),
     high = Math.max(...prior.map((v) => v.high!)),
+    low = Math.min(...prior.map((v) => v.low!)),
+    previous = b.at(-2)!.close,
     p = x.close,
     r = returns(b),
     ma = mean(b.slice(-50).map((v) => v.close)),
@@ -142,6 +159,10 @@ export function methods(b: Bar[], ref: Bar[] = []) {
     mean(b.slice(-5).map(width)) < 0.6 * mean(b.slice(-25, -5).map(width)),
     same(b, ref) && r.month - returns(ref).month >= 5,
     r.week < 0 && p < b.at(-2)!.close && ratio >= 2,
+    x.low! < low && p > low,
+    pct(previous, b.at(-7)!.close) <= -8 && p > previous && p < ma,
+    x.open <= previous * 0.97 && p >= previous,
+    width(x) >= 2 * mean(prior.map(width)) && width(x) > 0 && ratio >= 1.5,
   ];
   return Object.keys(questions).filter((_, i) => tests[i]);
 }
@@ -172,12 +193,15 @@ export function history(b: Bar[], ref: Bar[], method: string, cost: number) {
   return [...results, base].map((a) => ({
     n: a.length,
     avg: a.length ? mean(a) : null,
+    positive: a.filter((x) => x > 0).length,
+    worst: a.length ? Math.min(...a) : null,
   }));
 }
 export function outcome(
   c: Archive["cases"][number],
   b: Bar[],
   recorded: string,
+  benchmark?: Bar[],
 ) {
   const anchor = b.find((x) => x.date === c.start);
   const i = b.findIndex((x) => x.date > recorded);
@@ -194,5 +218,14 @@ export function outcome(
       )
   )
     return null;
+  if (benchmark) {
+    const start = benchmark.findIndex((x) => x.date > recorded);
+    if (
+      start < 0 ||
+      !benchmark[start + 4] ||
+      b.slice(i, i + 5).some((bar, j) => bar.date !== benchmark[start + j].date)
+    )
+      return null;
+  }
   return pct(b[i + 4].close, b[i].open);
 }

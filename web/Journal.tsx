@@ -16,6 +16,8 @@ function count(b: Book) {
     (b.watch?.length ?? 0) + " watched",
     (b.trials?.length ?? 0) + " experiment records",
     (b.editions?.length ?? 0) + " market editions",
+    (b.candidateDecisions?.length ?? 0) + " candidate records",
+    (b.editionReviews?.length ?? 0) + " outcome reviews",
   ].join(" · ");
 }
 type Props = {

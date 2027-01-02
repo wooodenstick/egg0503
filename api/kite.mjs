@@ -1,6 +1,6 @@
 import { market } from "../market-feed.mjs";
 import { news } from "../news-feed.mjs";
-import { instruments } from "../universe.mjs";
+import { completedCutoff, instruments } from "../universe.mjs";
 import {
   createCipheriv,
   createDecipheriv,
@@ -268,36 +268,42 @@ export default async function kite(req, res) {
       const token =
         action === "daily" ? req.body.token : quotes[id]?.instrument_token;
       if (!Number.isSafeInteger(token) || token <= 0) return send(404, null);
-      // Exclude the current Indian day, even when the market appears closed.
+      // The daily scanner allows today's bar after the closing session buffer.
       const day = (n) =>
         new Date(Date.now() + 19800000 - n * 86400000)
           .toISOString()
           .slice(0, 10);
+      const cutoff = action === "daily" ? completedCutoff() : day(1);
       const { candles } = await broker(
         "/instruments/historical/" +
           token +
           "/day?from=" +
           day(420) +
           "&to=" +
-          day(1),
+          cutoff,
         { headers },
       );
       if (session.exp <= now() || !Array.isArray(candles)) throw Error();
       return send(200, {
+        cutoff,
         rows: candles.map(([date, open, high, low, close, volume]) => [
           date.slice(0, 10),
           open,
           close,
           volume,
         ]),
-        bars: candles.map(([date, open, high, low, close, volume]) => [
-          date.slice(0, 10),
-          open,
-          high,
-          low,
-          close,
-          volume,
-        ]),
+        bars: candles
+          .filter(
+            ([date]) => typeof date === "string" && date.slice(0, 10) <= cutoff,
+          )
+          .map(([date, open, high, low, close, volume]) => [
+            date.slice(0, 10),
+            open,
+            high,
+            low,
+            close,
+            volume,
+          ]),
       });
     } catch (e) {
       return send([401, 403, 429].includes(e.http) ? e.http : 502, null);

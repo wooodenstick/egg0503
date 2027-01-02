@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { universe } from "./universe.mjs";
+import { completedCutoff, universe } from "./universe.mjs";
 import {
   breadth,
   candles,
@@ -52,6 +52,18 @@ const rows = Array.from({ length: 160 }, (_, i) => [
   1000 + i,
 ]);
 const bars = candles(rows, "2027-01-02");
+test("the closing scan accepts candles only after the IST cutoff", () => {
+  assert.equal(
+    completedCutoff(Date.parse("2027-01-04T10:44:59Z")),
+    "2027-01-03",
+  );
+  assert.equal(
+    completedCutoff(Date.parse("2027-01-04T10:45:00Z")),
+    "2027-01-04",
+  );
+  assert.throws(() => candles([rows[0]], rows[0][0]));
+  assert.equal(candles([rows[0]], rows[0][0], false, true).length, 1);
+});
 test("historical windows apply costs and prospective evaluation cannot use prior bars", () => {
   assert.throws(() => candles([rows[0], rows[0]], "2027-01-02"));
   assert.ok(methods(bars).includes("Momentum"));

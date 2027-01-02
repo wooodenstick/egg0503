@@ -1,4 +1,11 @@
 import { gunzipSync } from "node:zlib";
+
+export function completedCutoff(time = Date.now()) {
+  const indianTime = new Date(time + 19800000);
+  if (indianTime.getUTCHours() * 60 + indianTime.getUTCMinutes() < 16 * 60 + 15)
+    indianTime.setUTCDate(indianTime.getUTCDate() - 1);
+  return indianTime.toISOString().slice(0, 10);
+}
 function fields(line) {
   let result = [],
     part = "",
