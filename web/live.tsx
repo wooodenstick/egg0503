@@ -8,6 +8,7 @@ import { Research } from "./ResearchDesk";
 import { describe, type Security } from "./studies";
 import { Market } from "./Markets";
 import { Guide } from "./Guide";
+import { Today } from "./Today";
 import { selectFeed, type Feed } from "./market";
 import archive from "./observations.json";
 import "./live.css";
@@ -22,6 +23,7 @@ async function call(action: string) {
   return r.json();
 }
 const sections = [
+  "Today",
   "Markets",
   "Discovery",
   "Newsroom",
@@ -32,7 +34,7 @@ const sections = [
 ];
 function Edition() {
   const [section, set] = useState(
-    sections.find((x) => "#" + x.toLowerCase() === location.hash) ?? "Markets",
+    sections.find((x) => "#" + x.toLowerCase() === location.hash) ?? "Today",
   );
   const [channels, receive] = useState<Channel[]>([]),
     [reading, read] = useState(true),
@@ -42,17 +44,13 @@ function Edition() {
     const follow = () =>
       set(
         sections.find((x) => "#" + x.toLowerCase() === location.hash) ??
-          "Markets",
+          "Today",
       );
     window.addEventListener("hashchange", follow);
     return () => window.removeEventListener("hashchange", follow);
   }, []);
   function open(x: string) {
-    history.replaceState(
-      null,
-      "",
-      x === "Markets" ? "#kite" : "#" + x.toLowerCase(),
-    );
+    history.replaceState(null, "", "#" + x.toLowerCase());
     set(x);
   }
   async function headlines() {
@@ -181,6 +179,7 @@ function Edition() {
         </button>
       </nav>
       <small role="status">{state || "Kite snapshot · " + s?.asOf}</small>
+      {section === "Today" && <Today snapshot={s} book={book} open={open} />}
       <div hidden={section !== "Markets"}>
         <Brief {...{ s, book, channels, open }} />
         <Market {...{ s, feed, pending }} />
